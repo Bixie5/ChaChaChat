@@ -79,6 +79,21 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .daysep{text-align:center;color:var(--soft);font-size:16px;margin:18px 0 6px}
 .row{display:flex;margin:16px 0 4px;padding:0 12px}
 .row.out{justify-content:flex-end}
+#msgs{overflow-x:hidden}
+.row{position:relative;touch-action:pan-y}
+.row .bubble{transition:transform .2s}
+.row.dragging .bubble{transition:none}
+.stamp{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:15px;color:var(--soft);opacity:0;pointer-events:none;white-space:nowrap}
+.replyhint{position:absolute;left:4px;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;color:var(--blue)}
+.qin{--r:14px;display:block;padding:5px 12px 6px;margin:0 0 8px;font-size:17px;line-height:1.2;color:var(--soft);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.qin b{font-weight:400;color:currentColor;opacity:.9}
+.bubble.media .qin{margin:4px 6px 8px}
+.row.flash .bubble{animation:flash 1s}
+@keyframes flash{30%{transform:scale(1.06)}}
+.replybar{display:flex;align-items:center;gap:8px;margin:0 12px;padding:8px 8px 8px 16px;--r:18px;color:var(--blue)}
+.replybar .txt{flex:1;min-width:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.replybar .txt small{display:block;font-size:14px;color:var(--soft)}
 .bubble{position:relative;max-width:80%;padding:12px 22px 13px;font-size:23px;line-height:1.22;
   white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);--r:28px}
 .row.out .bubble{color:var(--blue)}
@@ -188,6 +203,13 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
   </div>
   <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 5 Q 22 9 44 5 T 88 5 T 132 4 T 176 6 T 220 5 T 298 5"/></svg>
   <div class="scroll" id="msgs"></div>
+  <div class="replybar doodle hidden" id="replyBar">
+    <svg class="ico" viewBox="0 0 30 30" style="width:24px;height:24px;flex:none"><path d="M12 8 L5 15 L12 22 M5 15 H18 a7 7 0 0 1 7 7"/></svg>
+    <div class="txt" id="replyTxt"></div>
+    <button class="iconbtn" id="replyX" aria-label="cancel reply" style="width:36px;height:36px">
+      <svg class="ico" viewBox="0 0 30 30" style="width:22px;height:22px"><path d="M8 8l14 14M22 8L8 22"/></svg>
+    </button>
+  </div>
   <div class="composer">
     <button class="iconbtn" id="attach" aria-label="send photo">
       <svg class="ico" viewBox="0 0 30 30"><rect x="4" y="6" width="22" height="18" rx="3"/><circle cx="11" cy="12" r="2"/><path d="M5 22l7-6 5 4 3-3 5 5"/></svg>
@@ -570,6 +592,7 @@ function hue(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return
 
 /* ---------------- conversation ---------------- */
 function openChat(peer){
+  if(replyTo && replyTo.peer!==peer) clearReply();
   openPeer = peer; addContact(peer);
   const p = profiles[peer];
   paintPeer();
@@ -592,7 +615,7 @@ function markRead(){
   if(ids.length) sb.from('messages').update({read_at:t}).in('id', ids).then(()=>{});
 }
 document.addEventListener('visibilitychange', markRead);
-$('#back').onclick = () => { openPeer=null; stopAudio(); show('list'); renderList(); };
+$('#back').onclick = () => { clearReply(); openPeer=null; stopAudio(); show('list'); renderList(); };
 
 const TAIL = `<svg class="tail" viewBox="0 0 50 50"><path class="f" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34 L 36 18 Z"/><path class="s" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34"/></svg>`;
 
@@ -606,8 +629,10 @@ function renderChat(forceBottom){
   for(const m of list){
     const day = fmtDay(m.created_at);
     if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; }
-    const row = el('div','row '+(m.sender===me?'out':'in'));
-    row.append(bubbleFor(m));
+    const row = el('div','row '+(m.sender===me?'out':'in')); row.dataset.id = m.id;
+    const bub = bubbleFor(m);
+    row.append(bub);
+    if(!m.pending) swipeRow(row, bub, m);
     box.append(row);
     if(m===lastOut){
       const s = m.pending ? 'Sending…' : m.read_at ? 'Read' : m.delivered_at ? 'Delivered' : 'Sent';
@@ -633,6 +658,7 @@ function bubbleFor(m){
   else if(p.t==='voice'){ b.classList.add('media'); b.append(voiceEl(m,p)); }
   else { b.classList.add('locked'); b.textContent='🔒 can\'t unlock this one (their key changed)'; }
   b.insertAdjacentHTML('beforeend', TAIL);
+  if(p.re && p.re.q) b.prepend(quoteEl(p.re));
   if(!m.pending) longPress(b, m);
   return b;
 }
@@ -675,7 +701,78 @@ function viewImage(url){
 }
 
 /* ---------------- sending ---------------- */
+/* ---------------- reply (swipe right) ---------------- */
+let replyTo = null;      // {peer, id, q, s}
+function shortQuote(p){
+  const q = p.t==='text' ? p.text : p.t==='img' ? '📷 photo' : p.t==='voice' ? '🎤 voice note' : 'message';
+  return q.length > 90 ? q.slice(0, 90)+'…' : q;
+}
+function whoName(id){ return id===me ? 'you' : (profiles[id] ? profiles[id].username : 'them'); }
+function setReply(m){
+  const p = plain[m.id]; if(!p || p.t==='locked') return;
+  replyTo = {peer: peerOf(m), id: m.id, q: shortQuote(p), s: m.sender};
+  const t = $('#replyTxt'); t.innerHTML = '';
+  t.append(el('small','', 'replying to '+whoName(m.sender)), document.createTextNode(replyTo.q));
+  $('#replyBar').classList.remove('hidden');
+  if(navigator.vibrate) navigator.vibrate(12);
+  $('#text').focus();
+}
+function clearReply(){ replyTo = null; $('#replyBar').classList.add('hidden'); }
+$('#replyX').onclick = clearReply;
+function quoteEl(re){
+  const q = el('div','qin doodle');
+  q.append(el('b','', whoName(re.s)+': '), document.createTextNode(re.q));
+  q.onclick = e => {
+    e.stopPropagation();
+    const row = document.querySelector(`.row[data-id="${CSS.escape(re.id)}"]`);
+    if(!row){ toast('that message is gone'); return; }
+    row.scrollIntoView({block:'center', behavior:'smooth'});
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  };
+  return q;
+}
+
+/* ---------------- swipe: right = reply, left = show time ---------------- */
+function fmt12(d){
+  const x = new Date(d); let h = x.getHours(); const ap = h>=12 ? 'PM' : 'AM'; h = h%12 || 12;
+  return h+':'+String(x.getMinutes()).padStart(2,'0')+' '+ap;
+}
+function swipeRow(row, b, m){
+  const stamp = el('div','stamp', fmt12(m.created_at));
+  const hint = document.createElement('div'); hint.className='replyhint';
+  hint.innerHTML = '<svg class="ico" viewBox="0 0 30 30"><path d="M12 8 L5 15 L12 22 M5 15 H18 a7 7 0 0 1 7 7"/></svg>';
+  row.append(stamp, hint);
+  let x0=0, y0=0, dx=0, mode=null, id=null;
+  const reset = () => {
+    row.classList.remove('dragging'); b.style.transform=''; stamp.style.opacity=0; hint.style.opacity=0;
+    mode=null; id=null;
+  };
+  row.addEventListener('pointerdown', e => { if(e.button>0) return; id=e.pointerId; x0=e.clientX; y0=e.clientY; dx=0; mode='wait'; });
+  row.addEventListener('pointermove', e => {
+    if(e.pointerId!==id || !mode) return;
+    const mx = e.clientX-x0, my = e.clientY-y0;
+    if(mode==='wait'){
+      if(Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)){ mode=null; return; }   // vertical scroll
+      if(Math.abs(mx) < 12) return;
+      mode = 'drag'; row.classList.add('dragging');
+      try{ row.setPointerCapture(id); }catch{}
+    }
+    dx = mx>0 ? Math.min(mx, 90) : Math.max(mx, -80);
+    b.style.transform = `translateX(${dx}px)`;
+    hint.style.opacity = dx>0 ? Math.min(dx/60,1) : 0;
+    stamp.style.opacity = dx<0 ? Math.min(-dx/50,1) : 0;
+  });
+  const end = e => {
+    if(e.pointerId!==id) return;
+    if(mode==='drag' && dx>=60) setReply(m);
+    reset();
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+}
+
 async function sendPayload(peer, payload, localBlob){
+  if(replyTo && replyTo.peer===peer){ payload.re = {id:replyTo.id, q:replyTo.q, s:replyTo.s}; clearReply(); }
   const tempId = 'tmp-'+crypto.randomUUID();
   const temp = {id:tempId, sender:me, recipient:peer, created_at:nowIso(), pending:true};
   msgs.set(tempId, temp); plain[tempId]=payload; if(localBlob) blobUrls[tempId]=localBlob;
