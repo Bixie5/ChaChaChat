@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<title>ChaChaChat</title>
+<link rel="stylesheet" href="fonts/patrick-hand.css">
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<style>
+:root{
+  --paper:#ffffff;
+  --ink:#141414;
+  --blue:#1f1fd1;
+  --soft:#8a8a8a;
+  --red:#d12a1f;
+  --line:2.6px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);
+  font-family:"Patrick Hand","Comic Sans MS",cursive;font-size:20px;overscroll-behavior:none}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0}
+button{cursor:pointer}
+.hidden{display:none!important}
+
+/* ---------- the wobbly line magic ---------- */
+.doodle{position:relative}
+.doodle::before{content:"";position:absolute;inset:0;border:var(--line) solid currentColor;
+  border-radius:var(--r,26px);filter:url(#wob);pointer-events:none}
+.wob{filter:url(#wob)}
+svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
+  stroke-linecap:round;stroke-linejoin:round;filter:url(#wob);overflow:visible}
+
+/* ---------- layout ---------- */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.top{display:flex;align-items:center;gap:10px;padding:14px 16px 8px}
+.top h1{margin:0;font-weight:400;font-size:38px;flex:1;line-height:1}
+.top .name{flex:1;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;padding:0}
+.top .name small{display:block;font-size:15px;color:var(--soft)}
+.iconbtn{width:46px;height:46px;display:grid;place-items:center;flex:none}
+.squig{height:10px;margin:0 16px 6px;color:var(--ink)}
+.squig path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px 20px}
+
+/* forms */
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px;max-width:460px;width:100%;margin:0 auto}
+.center h2{font-weight:400;font-size:40px;margin:0 0 4px;line-height:1.05}
+.center p{margin:0;color:#444;line-height:1.3}
+.field{--r:22px;padding:12px 18px;width:100%;font-size:22px}
+.field input,.field textarea{width:100%;font-size:22px}
+.btn{--r:24px;padding:10px 22px;font-size:24px;align-self:flex-start}
+.btn.blue{color:var(--blue)}
+.err{color:var(--red);min-height:1.2em}
+.hint{font-size:17px;color:var(--soft)}
+
+/* chat list */
+.chatrow{display:flex;align-items:center;gap:14px;padding:12px 4px;width:100%;text-align:left}
+.avatar{--r:50%;width:54px;height:54px;flex:none;display:grid;place-items:center;font-size:28px;text-transform:uppercase}
+.avatar{position:relative;overflow:visible}
+.avatar img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:cover;border-radius:50%;display:block}
+.avatar.sm{width:44px;height:44px;font-size:24px}
+.avatar.lg{width:92px;height:92px;font-size:46px}
+.avrow{display:flex;align-items:center;gap:16px}
+.avbtns{display:flex;flex-wrap:wrap;gap:10px}
+.avbtns .btn{font-size:19px;padding:6px 14px;align-self:auto}
+.chatrow .mid{flex:1;min-width:0}
+.chatrow .who{font-size:24px;line-height:1.1}
+.chatrow .prev{color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px}
+.chatrow .meta{text-align:right;font-size:15px;color:var(--soft);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.dot{--r:50%;min-width:26px;height:26px;padding:0 6px;color:var(--blue);display:grid;place-items:center;font-size:16px}
+.empty{text-align:center;color:var(--soft);margin-top:60px;line-height:1.4}
+.fab{position:fixed;right:22px;bottom:calc(22px + env(safe-area-inset-bottom));--r:50%;width:64px;height:64px;
+  display:grid;place-items:center;color:var(--blue);background:var(--paper)}
+
+/* messages */
+.daysep{text-align:center;color:var(--soft);font-size:16px;margin:18px 0 6px}
+.row{display:flex;margin:16px 0 4px;padding:0 12px}
+.row.out{justify-content:flex-end}
+.bubble{position:relative;max-width:80%;padding:12px 22px 13px;font-size:23px;line-height:1.22;
+  white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);--r:28px}
+.row.out .bubble{color:var(--blue)}
+.row.in  .bubble{color:var(--ink)}
+.tail{position:absolute;left:-20px;bottom:-16px;width:50px;height:50px;overflow:visible;pointer-events:none}
+.row.out .tail{left:auto;right:-20px;transform:scaleX(-1)}
+.tail .f{fill:var(--paper);stroke:none}
+.tail .s{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:url(#wob)}
+.bubble.pending{opacity:.55}
+.bubble.locked{color:var(--soft)!important;font-size:18px}
+.status{text-align:right;font-size:18px;color:var(--ink);padding:6px 14px 0}
+.bubble.media{padding:8px}
+.bubble img{display:block;max-width:240px;width:100%;border-radius:20px;background:#f2f2f2}
+.imgph{width:240px;max-width:100%;border-radius:20px;background:#f4f4f4;display:grid;place-items:center;color:var(--soft);font-size:17px}
+.voice{display:flex;align-items:center;gap:10px;padding:4px 10px 4px 4px;min-width:200px}
+.voice .play{--r:50%;width:44px;height:44px;display:grid;place-items:center;flex:none}
+.voice svg.wave{flex:1;height:30px;min-width:90px}
+.voice svg.wave path{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;filter:url(#wob)}
+.voice .t{font-size:17px;min-width:36px}
+
+/* composer */
+.composer{display:flex;align-items:flex-end;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+.composer .box{flex:1;--r:24px;padding:8px 16px;min-height:48px;display:flex;align-items:center}
+.composer textarea{width:100%;resize:none;font-size:22px;line-height:1.2;max-height:140px;padding:0}
+.rec{flex:1;display:flex;align-items:center;gap:10px;color:var(--red);font-size:22px;padding:0 8px;min-height:48px}
+.rec .live{width:14px;height:14px;border-radius:50%;background:var(--red);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+
+/* sheets */
+.sheet{position:fixed;inset:0;background:rgba(255,255,255,.72);backdrop-filter:blur(2px);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet .card{--r:28px;background:var(--paper);width:min(520px,100% - 20px);margin:10px 10px calc(14px + env(safe-area-inset-bottom));padding:22px;display:flex;flex-direction:column;gap:14px}
+.sheet h3{margin:0;font-weight:400;font-size:30px}
+.safety{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:6px 16px;font-size:24px;letter-spacing:1px;color:var(--blue)}
+.toggle{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:22px}
+.viewer{position:fixed;inset:0;background:rgba(255,255,255,.97);z-index:30;display:grid;place-items:center;padding:16px}
+.viewer img{max-width:100%;max-height:100%;border-radius:12px}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);--r:20px;padding:8px 18px;background:var(--paper);z-index:40;font-size:19px}
+</style>
+</head>
+<body>
+
+<!-- wobble filter: turbulence pushes every outline around a little, so lines look hand drawn -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="wob" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence id="turb" type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="4.5" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<!-- ============ SETUP (one time: connect to your Supabase) ============ -->
+<section id="setup" class="screen hidden">
+  <div class="center">
+    <h2>hi :)<br>let's connect your server</h2>
+    <p>Paste the two values from your Supabase project (Project Settings → API). You only do this once.</p>
+    <label class="field doodle"><input id="cfgUrl" placeholder="Project URL (https://xxxx.supabase.co)" autocomplete="off"></label>
+    <label class="field doodle"><input id="cfgKey" placeholder="publishable (or anon) key" autocomplete="off"></label>
+    <div class="err" id="cfgErr"></div>
+    <button class="btn blue doodle" id="cfgSave">connect</button>
+  </div>
+</section>
+
+<!-- ============ REGISTER ============ -->
+<section id="register" class="screen hidden">
+  <div class="center">
+    <h2>pick a<br>username</h2>
+    <p>Friends find you by this. Your secret key is made right here on this device and never leaves it.</p>
+    <label class="field doodle"><input id="regName" placeholder="e.g. sleepy_walker" maxlength="20" autocomplete="off" autocapitalize="off"></label>
+    <div class="err" id="regErr"></div>
+    <button class="btn blue doodle" id="regGo">let's go</button>
+    <p class="hint">3–20 letters, numbers or _</p>
+  </div>
+</section>
+
+<!-- ============ CHAT LIST ============ -->
+<section id="list" class="screen hidden">
+  <div class="top">
+    <h1>Chats</h1>
+    <button class="iconbtn" id="meAv" aria-label="my profile"></button>
+    <button class="iconbtn" id="openSettings" aria-label="settings">
+      <svg class="ico" viewBox="0 0 30 30"><circle cx="15" cy="15" r="4"/><path d="M15 3v4M15 23v4M3 15h4M23 15h4M6.5 6.5l3 3M20.5 20.5l3 3M6.5 23.5l3-3M20.5 9.5l3-3"/></svg>
+    </button>
+  </div>
+  <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 6 Q 20 1 40 5 T 80 5 T 120 6 T 160 4 T 200 6 T 240 5 T 298 5"/></svg>
+  <div class="scroll" id="chatList"></div>
+  <button class="fab doodle" id="newChat" aria-label="new chat">
+    <svg class="ico" viewBox="0 0 30 30"><path d="M15 5v20M5 15h20"/></svg>
+  </button>
+</section>
+
+<!-- ============ CONVERSATION ============ -->
+<section id="chat" class="screen hidden">
+  <div class="top">
+    <button class="iconbtn" id="back" aria-label="back">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>
+    </button>
+    <button class="iconbtn" id="peerAv" aria-label="contact"></button>
+    <button class="name" id="peerName"></button>
+    <button class="iconbtn" id="peerLock" aria-label="safety number">
+      <svg class="ico" viewBox="0 0 30 30"><rect x="6" y="13" width="18" height="13" rx="3"/><path d="M10 13V9a5 5 0 0 1 10 0v4"/></svg>
+    </button>
+  </div>
+  <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 5 Q 22 9 44 5 T 88 5 T 132 4 T 176 6 T 220 5 T 298 5"/></svg>
+  <div class="scroll" id="msgs"></div>
+  <div class="composer">
+    <button class="iconbtn" id="attach" aria-label="send photo">
+      <svg class="ico" viewBox="0 0 30 30"><rect x="4" y="6" width="22" height="18" rx="3"/><circle cx="11" cy="12" r="2"/><path d="M5 22l7-6 5 4 3-3 5 5"/></svg>
+    </button>
+    <button class="iconbtn" id="cam" aria-label="open camera">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M4 10h5l2-3h8l2 3h5v14H4z"/><circle cx="15" cy="17" r="4.5"/></svg>
+    </button>
+    <input type="file" id="fileIn" accept="image/*" hidden>
+    <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+    <input type="file" id="avIn" accept="image/*" hidden>
+    <input type="file" id="avCam" accept="image/*" capture="user" hidden>
+    <div class="box doodle" id="textBox"><textarea id="text" rows="1" placeholder="say something…"></textarea></div>
+    <div class="rec hidden" id="recBar"><span class="live"></span><span id="recTime">0:00</span><span style="color:var(--soft);font-size:17px">recording</span></div>
+    <button class="iconbtn hidden" id="recCancel" aria-label="cancel recording">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M8 8l14 14M22 8L8 22"/></svg>
+    </button>
+    <button class="iconbtn" id="mic" aria-label="voice note">
+      <svg class="ico" viewBox="0 0 30 30"><rect x="11" y="4" width="8" height="14" rx="4"/><path d="M7 14a8 8 0 0 0 16 0M15 22v4"/></svg>
+    </button>
+    <button class="iconbtn hidden" id="send" aria-label="send" style="color:var(--blue)">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M4 15 L26 5 L19 26 L15 17 Z M15 17 L26 5"/></svg>
+    </button>
+  </div>
+</section>
+
+<div id="sheetHost"></div>
+
+<script>
+/* =====================================================================
+   ChaChaChat — Doodle Messenger
+   End-to-end encryption: each device makes an ECDH P-256 key pair.
+   Two people derive the same AES-256-GCM key from (my private + your public).
+   Text, photos and voice notes are encrypted in the browser before upload.
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const LS = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} },
+  del(k){ try{ localStorage.removeItem(k); }catch{} }
+};
+
+/* ---------------- Android shell (Capacitor) ----------------
+   Everything here is a no-op in a normal browser. */
+const Native = (() => {
+  const C = window.Capacitor;
+  const on = !!(C && C.isNativePlatform && C.isNativePlatform());
+  const plug = n => on ? ((C.Plugins && C.Plugins[n]) || C.registerPlugin(n)) : null;
+  const KEEP = k => k.startsWith('dm_') || k.startsWith('sb-');   // our keys + the Supabase session
+  let timer = null;
+  return {
+    on, plug,
+    // Mirror key + session into Android SharedPreferences, as a second copy next to WebView localStorage.
+    async backup(){
+      if(!on) return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        try{
+          const snap = {};
+          for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(KEEP(k)) snap[k]=localStorage.getItem(k); }
+          if(snap.dm_keys) await plug('Preferences').set({key:'dm_backup', value:JSON.stringify(snap)});
+        }catch(e){ console.warn('backup failed', e); }
+      }, 400);
+    },
+    // If localStorage was emptied but the mirror survived, put everything back.
+    async restore(){
+      if(!on) return;
+      try{
+        if(localStorage.getItem('dm_keys')) return;
+        const {value} = await plug('Preferences').get({key:'dm_backup'});
+        if(!value) return;
+        const snap = JSON.parse(value);
+        for(const k in snap) if(KEEP(k)) localStorage.setItem(k, snap[k]);
+      }catch(e){ console.warn('restore failed', e); }
+    },
+    async wipe(){ if(on){ clearTimeout(timer); try{ await plug('Preferences').remove({key:'dm_backup'}); }catch{} } }
+  };
+})();
+
+let sb = null, me = null, myKeys = null, myProfile = null;
+const profiles = {};          // id -> profile
+const msgs = new Map();       // id -> message row
+const plain = {};             // id -> decrypted payload
+const blobUrls = {};          // id -> object URL for media
+const sharedKeys = {};        // peerId -> CryptoKey
+let openPeer = null;
+
+/* ---------------- helpers ---------------- */
+const enc = new TextEncoder(), dec = new TextDecoder();
+function b64(buf){ const b = new Uint8Array(buf); let s=''; for(let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(s); }
+function unb64(s){ const bin = atob(s); const out = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i); return out; }
+function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('hidden', s.id!==id)); }
+function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function toast(t){ const d=el('div','toast doodle',t); document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
+function fmtTime(d){ return new Date(d).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }
+function fmtDay(d){
+  const x=new Date(d), t=new Date(); const y=new Date(); y.setDate(t.getDate()-1);
+  if(x.toDateString()===t.toDateString()) return 'today';
+  if(x.toDateString()===y.toDateString()) return 'yesterday';
+  return x.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
+}
+function fmtDur(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+const peerOf = m => m.sender===me ? m.recipient : m.sender;
+const nowIso = () => new Date().toISOString();
+
+/* ---------------- crypto ---------------- */
+const EC = {name:'ECDH', namedCurve:'P-256'};
+async function makeKeys(){
+  const kp = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
+  const pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  const priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  LS.set('dm_keys', {pub, priv});
+  Native.backup();
+  return {pub, privKey: kp.privateKey};
+}
+async function loadKeys(){
+  const k = LS.get('dm_keys'); if(!k) return null;
+  const privKey = await crypto.subtle.importKey('jwk', k.priv, EC, false, ['deriveKey']);
+  return {pub:k.pub, privKey};
+}
+async function keyFor(peerId){
+  if(sharedKeys[peerId]) return sharedKeys[peerId];
+  const p = await getProfile(peerId);
+  if(!p) throw new Error('no profile');
+  const pub = await crypto.subtle.importKey('jwk', {kty:'EC', crv:'P-256', x:p.public_key.x, y:p.public_key.y, ext:true}, EC, false, []);
+  const k = await crypto.subtle.deriveKey({name:'ECDH', public:pub}, myKeys.privKey, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  return sharedKeys[peerId] = k;
+}
+async function seal(peerId, bytes){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await keyFor(peerId), bytes);
+  return {iv:b64(iv), ct};
+}
+async function open_(peerId, ivB64, ctBytes){
+  return crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(ivB64)}, await keyFor(peerId), ctBytes);
+}
+async function decryptMsg(m){
+  if(plain[m.id]) return plain[m.id];
+  try{
+    const buf = await open_(peerOf(m), m.iv, unb64(m.ciphertext));
+    return plain[m.id] = JSON.parse(dec.decode(buf));
+  }catch(e){
+    return plain[m.id] = {t:'locked'};
+  }
+}
+async function safetyNumber(peerId){
+  const p = await getProfile(peerId);
+  const parts = [myProfile.public_key, p.public_key].map(k=>k.x+k.y).sort();
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-512', enc.encode(parts.join('|'))));
+  const out=[]; for(let i=0;i<12;i++){ const v=((h[i*4]<<24)|(h[i*4+1]<<16)|(h[i*4+2]<<8)|h[i*4+3])>>>0; out.push(String(v%100000).padStart(5,'0')); }
+  return out;
+}
+
+/* ---------------- profiles ---------------- */
+async function getProfile(id){
+  if(profiles[id]) return profiles[id];
+  const {data} = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+  if(data) profiles[id] = data;
+  return data;
+}
+async function loadProfiles(ids){
+  const need = ids.filter(i=>!profiles[i]); if(!need.length) return;
+  const {data} = await sb.from('profiles').select('*').in('id', need);
+  (data||[]).forEach(p=>profiles[p.id]=p);
+}
+const contactsKey = () => 'dm_contacts_'+me;
+function contacts(){ return LS.get(contactsKey()) || []; }
+function addContact(id){ const c=contacts(); if(!c.includes(id)){ c.push(id); LS.set(contactsKey(), c); Native.backup(); } }
+
+/* ---------------- boot ---------------- */
+async function boot(){
+  await Native.restore();
+  const B = window.DOODLE_CONFIG || {};
+  const cfg = (B.url && B.key) ? {url:B.url.trim().replace(/\/$/,''), key:B.key.trim()} : LS.get('dm_cfg');
+  if(!cfg){ show('setup'); return; }
+  sb = supabase.createClient(cfg.url, cfg.key);
+  const {data:{session}} = await sb.auth.getSession();
+  myKeys = await loadKeys();
+  if(!session || !myKeys){ show('register'); return; }
+  me = session.user.id;
+  const {data:prof} = await sb.from('profiles').select('*').eq('id', me).maybeSingle();
+  if(!prof || prof.public_key.x !== myKeys.pub.x){ show('register'); return; }
+  myProfile = profiles[me] = prof;
+  await startApp();
+}
+
+$('#cfgSave').onclick = async () => {
+  const url = $('#cfgUrl').value.trim().replace(/\/$/,''), key = $('#cfgKey').value.trim();
+  if(!/^https:\/\/.+/.test(url) || key.length < 20){ $('#cfgErr').textContent='those don\'t look right — check both values'; return; }
+  LS.set('dm_cfg', {url, key});
+  boot();
+};
+
+$('#regGo').onclick = async () => {
+  const name = $('#regName').value.trim().toLowerCase();
+  const err = $('#regErr'); err.textContent='';
+  if(!/^[a-z0-9_]{3,20}$/.test(name)){ err.textContent='3–20 letters, numbers or _ only'; return; }
+  $('#regGo').disabled = true;
+  try{
+    let {data:{session}} = await sb.auth.getSession();
+    if(!session){
+      const r = await sb.auth.signInAnonymously();
+      if(r.error) throw new Error(r.error.message.includes('nonymous') ? 'turn on Anonymous sign-ins in Supabase (Authentication → Sign In / Providers)' : r.error.message);
+      session = r.data.session;
+    }
+    me = session.user.id;
+    const keys = await makeKeys();
+    const {error} = await sb.from('profiles').upsert({id:me, username:name, public_key:keys.pub});
+    if(error) throw new Error(error.code==='23505' ? 'that name is taken, try another' : error.message);
+    await boot();
+  }catch(e){ err.textContent = e.message; }
+  $('#regGo').disabled = false;
+};
+
+/* ---------------- app ---------------- */
+async function startApp(){
+  const {data, error} = await sb.from('messages').select('*')
+    .or(`sender.eq.${me},recipient.eq.${me}`).order('created_at', {ascending:true}).limit(2000);
+  if(error) toast(error.message);
+  (data||[]).forEach(m=>msgs.set(m.id, m));
+  await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
+  await Promise.all([...msgs.values()].map(decryptMsg));
+  // anything that reached us while offline is now "delivered"
+  sb.from('messages').update({delivered_at: nowIso()}).eq('recipient', me).is('delivered_at', null).then(()=>{});
+
+  sb.channel('inbox-'+me)
+    .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages', filter:`recipient=eq.${me}`}, p=>onIncoming(p.new))
+    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${me}`}, p=>onReceipt(p.new))
+    .subscribe();
+
+  show('list');
+  renderMeAv();
+  renderList();
+}
+
+async function onIncoming(m){
+  if(msgs.has(m.id)) return;
+  await getProfile(m.sender);
+  msgs.set(m.id, m);
+  await decryptMsg(m);
+  const t = nowIso();
+  if(openPeer===m.sender && document.visibilityState==='visible'){
+    m.delivered_at = m.read_at = t;
+    sb.from('messages').update({delivered_at:t, read_at:t}).eq('id', m.id).then(()=>{});
+  }else{
+    m.delivered_at = t;
+    sb.from('messages').update({delivered_at:t}).eq('id', m.id).then(()=>{});
+  }
+  refresh(m.sender);
+}
+function onReceipt(m){
+  const old = msgs.get(m.id); if(!old) return;
+  old.delivered_at = m.delivered_at; old.read_at = m.read_at;
+  refresh(m.recipient);
+}
+function refresh(peer){
+  if(openPeer && openPeer===peer) renderChat(); else if(!openPeer) renderList();
+}
+
+/* ---------------- chat list ---------------- */
+function threads(){
+  const by = {};
+  contacts().forEach(id=>by[id]={peer:id, last:null, unread:0});
+  for(const m of msgs.values()){
+    const p = peerOf(m);
+    const t = by[p] || (by[p]={peer:p, last:null, unread:0});
+    t.last = m;
+    if(m.recipient===me && !m.read_at) t.unread++;
+  }
+  return Object.values(by).filter(t=>profiles[t.peer])
+    .sort((a,b)=> (b.last?.created_at||'').localeCompare(a.last?.created_at||''));
+}
+function previewOf(m){
+  if(!m) return 'say hi :)';
+  const p = plain[m.id] || {};
+  const mine = m.sender===me ? 'you: ' : '';
+  if(p.t==='text') return mine + p.text;
+  if(p.t==='img') return mine + '📷 photo';
+  if(p.t==='voice') return mine + '🎤 voice note';
+  return '🔒 locked message';
+}
+function renderList(){
+  const box = $('#chatList'); box.innerHTML='';
+  const ts = threads();
+  if(!ts.length){
+    box.innerHTML = `<div class="empty">no chats yet<br>tap <b style="color:var(--blue)">+</b> and type a friend's username<br><br>yours is <b style="color:var(--blue)"></b></div>`;
+    box.querySelector('.empty b:last-child').textContent = myProfile.username;
+    return;
+  }
+  for(const t of ts){
+    const p = profiles[t.peer];
+    const row = el('button','chatrow');
+    const av = avatarEl(p);
+    const mid = el('div','mid'); mid.append(el('div','who',p.username), el('div','prev',previewOf(t.last)));
+    const meta = el('div','meta'); if(t.last) meta.append(el('div','',fmtDay(t.last.created_at)==='today'?fmtTime(t.last.created_at):fmtDay(t.last.created_at)));
+    if(t.unread) meta.append(el('div','dot doodle', t.unread));
+    row.append(av, mid, meta);
+    row.onclick = () => openChat(t.peer);
+    box.append(row);
+  }
+}
+function hue(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h} 70% 35%)`; }
+
+/* ---------------- conversation ---------------- */
+function openChat(peer){
+  openPeer = peer; addContact(peer);
+  const p = profiles[peer];
+  paintPeer();
+  show('chat');
+  sb.from('profiles').select('*').eq('id', peer).maybeSingle().then(({data})=>{   // pick up a new profile picture
+    if(data){ profiles[peer] = data; if(openPeer===peer) paintPeer(); }
+  });
+  renderChat(true);
+  markRead();
+}
+function paintPeer(){
+  const p = profiles[openPeer]; if(!p) return;
+  $('#peerAv').innerHTML=''; $('#peerAv').append(avatarEl(p,'sm'));
+  $('#peerName').innerHTML=''; $('#peerName').append(p.username, el('small','','🔒 end-to-end encrypted'));
+}
+function markRead(){
+  if(!openPeer || document.visibilityState!=='visible') return;
+  const t = nowIso(), ids=[];
+  for(const m of msgs.values()) if(m.sender===openPeer && m.recipient===me && !m.read_at){ m.read_at=t; m.delivered_at=m.delivered_at||t; ids.push(m.id); }
+  if(ids.length) sb.from('messages').update({read_at:t}).in('id', ids).then(()=>{});
+}
+document.addEventListener('visibilitychange', markRead);
+$('#back').onclick = () => { openPeer=null; stopAudio(); show('list'); renderList(); };
+
+const TAIL = `<svg class="tail" viewBox="0 0 50 50"><path class="f" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34 L 36 18 Z"/><path class="s" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34"/></svg>`;
+
+function renderChat(forceBottom){
+  const box = $('#msgs');
+  const nearBottom = forceBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  box.innerHTML='';
+  const list = [...msgs.values()].filter(m=>peerOf(m)===openPeer).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  let lastDay = '', lastOut = null;
+  for(const m of list) if(m.sender===me) lastOut = m;
+  for(const m of list){
+    const day = fmtDay(m.created_at);
+    if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; }
+    const row = el('div','row '+(m.sender===me?'out':'in'));
+    row.append(bubbleFor(m));
+    box.append(row);
+    if(m===lastOut){
+      const s = m.pending ? 'Sending…' : m.read_at ? 'Read' : m.delivered_at ? 'Delivered' : 'Sent';
+      box.append(el('div','status',s));
+    }
+  }
+  if(nearBottom) requestAnimationFrame(()=>box.scrollTop=box.scrollHeight);
+}
+
+function bubbleFor(m){
+  const p = plain[m.id] || {t:'locked'};
+  const b = el('div','bubble doodle'); b.title = fmtTime(m.created_at);
+  if(m.pending) b.classList.add('pending');
+  if(p.t==='text'){ b.textContent = p.text; }
+  else if(p.t==='img'){
+    b.classList.add('media');
+    if(blobUrls[m.id]){ const img=el('img'); img.src=blobUrls[m.id]; img.onclick=()=>viewImage(blobUrls[m.id]); b.append(img); }
+    else{
+      const ph = el('div','imgph','unlocking photo…'); ph.style.aspectRatio = `${p.w||4}/${p.h||3}`; b.append(ph);
+      if(!m.pending) getMedia(m,p).then(()=>{ if(openPeer===peerOf(m)) renderChat(); }).catch(()=>ph.textContent='couldn\'t load photo');
+    }
+  }
+  else if(p.t==='voice'){ b.classList.add('media'); b.append(voiceEl(m,p)); }
+  else { b.classList.add('locked'); b.textContent='🔒 can\'t unlock this one (their key changed)'; }
+  b.insertAdjacentHTML('beforeend', TAIL);
+  return b;
+}
+
+async function getMedia(m, p){
+  if(blobUrls[m.id]) return blobUrls[m.id];
+  const {data, error} = await sb.storage.from('media').download(p.path);
+  if(error) throw error;
+  const bytes = await open_(peerOf(m), p.fiv, await data.arrayBuffer());
+  return blobUrls[m.id] = URL.createObjectURL(new Blob([bytes], {type:p.mime}));
+}
+
+/* voice playback — one shared player so re-renders never cut audio */
+const player = new Audio(); let playingId = null;
+player.onended = () => { playingId=null; if(openPeer) renderChat(); };
+function stopAudio(){ player.pause(); playingId=null; }
+const PLAY = '<svg class="ico" viewBox="0 0 30 30"><path d="M10 7 L23 15 L10 23 Z"/></svg>';
+const PAUSE = '<svg class="ico" viewBox="0 0 30 30"><path d="M10 7v16M20 7v16"/></svg>';
+function voiceEl(m, p){
+  const w = el('div','voice');
+  const btn = el('button','play doodle'); btn.innerHTML = playingId===m.id ? PAUSE : PLAY;
+  w.append(btn);
+  w.insertAdjacentHTML('beforeend','<svg class="wave" viewBox="0 0 120 30" preserveAspectRatio="none"><path d="M2 15 Q 8 4 14 15 T 26 15 T 38 15 Q 44 2 50 15 T 62 15 Q 68 22 74 15 T 86 15 Q 92 6 98 15 T 118 15"/></svg>');
+  w.append(el('span','t', fmtDur(p.dur||0)));
+  btn.onclick = async () => {
+    if(m.pending) return;
+    if(playingId===m.id){ stopAudio(); renderChat(); return; }
+    try{
+      btn.style.opacity=.5;
+      player.src = await getMedia(m,p); playingId = m.id;
+      await player.play(); renderChat();
+    }catch(e){ toast('couldn\'t play that one'); playingId=null; }
+  };
+  return w;
+}
+
+function viewImage(url){
+  const v = el('div','viewer'); const i = el('img'); i.src=url; v.append(i);
+  v.onclick=()=>v.remove(); document.body.append(v);
+}
+
+/* ---------------- sending ---------------- */
+async function sendPayload(peer, payload, localBlob){
+  const tempId = 'tmp-'+crypto.randomUUID();
+  const temp = {id:tempId, sender:me, recipient:peer, created_at:nowIso(), pending:true};
+  msgs.set(tempId, temp); plain[tempId]=payload; if(localBlob) blobUrls[tempId]=localBlob;
+  renderChat(true);
+  try{
+    if(payload._upload){
+      const {iv, ct} = await seal(peer, payload._upload);
+      const path = `${me}/${crypto.randomUUID()}`;
+      const up = await sb.storage.from('media').upload(path, new Blob([ct]), {contentType:'application/octet-stream'});
+      if(up.error) throw up.error;
+      delete payload._upload; payload.path = path; payload.fiv = iv;
+    }
+    const {iv, ct} = await seal(peer, enc.encode(JSON.stringify(payload)));
+    const {data, error} = await sb.from('messages').insert({sender:me, recipient:peer, iv, ciphertext:b64(ct)}).select().single();
+    if(error) throw error;
+    msgs.delete(tempId); msgs.set(data.id, data); plain[data.id]=payload;
+    if(localBlob) blobUrls[data.id]=localBlob;
+  }catch(e){
+    msgs.delete(tempId); toast('didn\'t send: '+(e.message||e));
+  }
+  if(openPeer===peer) renderChat(true);
+}
+
+const ta = $('#text');
+function syncButtons(){
+  const has = ta.value.trim().length>0;
+  $('#send').classList.toggle('hidden', !has); $('#mic').classList.toggle('hidden', has);
+  ta.style.height='auto'; ta.style.height=Math.min(ta.scrollHeight,140)+'px';
+}
+ta.addEventListener('input', syncButtons);
+ta.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches){ e.preventDefault(); $('#send').click(); } });
+$('#send').onclick = () => {
+  const text = ta.value.trim(); if(!text || !openPeer) return;
+  ta.value=''; syncButtons();
+  sendPayload(openPeer, {t:'text', text});
+};
+
+/* ---------------- images, camera, profile pictures ---------------- */
+async function prepImage(file, maxDim, q, square){
+  const bmp = await createImageBitmap(file);
+  let sx=0, sy=0, sw=bmp.width, sh=bmp.height;
+  if(square){ const m=Math.min(sw,sh); sx=(sw-m)/2; sy=(sh-m)/2; sw=sh=m; }
+  const s = Math.min(1, maxDim/Math.max(sw,sh));
+  const c = document.createElement('canvas'); c.width=Math.round(sw*s); c.height=Math.round(sh*s);
+  c.getContext('2d').drawImage(bmp,sx,sy,sw,sh,0,0,c.width,c.height);
+  const blob = await new Promise(r=>c.toBlob(r,'image/jpeg',q));
+  return {blob, w:c.width, h:c.height, c};
+}
+async function sendPickedImage(e){
+  const f = e.target.files[0]; e.target.value=''; if(!f || !openPeer) return;
+  try{
+    const {blob,w,h} = await prepImage(f, 1600, 0.85);
+    sendPayload(openPeer, {t:'img', mime:'image/jpeg', w, h, _upload: await blob.arrayBuffer()}, URL.createObjectURL(blob));
+  }catch{ toast('couldn\'t read that image'); }
+}
+$('#attach').onclick = () => $('#fileIn').click();
+$('#cam').onclick = () => $('#camIn').click();
+$('#fileIn').onchange = sendPickedImage;
+$('#camIn').onchange = sendPickedImage;
+
+function avatarEl(p, size){
+  const a = el('div','avatar doodle '+(size||''));
+  if(p.avatar){ const i=el('img'); i.src=p.avatar; i.alt=''; a.append(i); }
+  else { a.textContent = p.username[0]; a.style.color = hue(p.username); }
+  return a;
+}
+function renderMeAv(){ const h=$('#meAv'); h.innerHTML=''; h.append(avatarEl(myProfile,'sm')); }
+$('#meAv').onclick = () => $('#openSettings').click();
+async function saveAvatar(url){
+  const {error} = await sb.from('profiles').update({avatar:url}).eq('id', me);
+  if(error){ toast(/avatar/.test(error.message) ? 'run supabase_avatar.sql in Supabase first' : error.message); return false; }
+  myProfile.avatar = url; renderMeAv(); if(!openPeer) renderList(); return true;
+}
+let afterAvatar = null;
+async function onAvatarFile(e){
+  const f = e.target.files[0]; e.target.value=''; if(!f) return;
+  try{
+    const {c} = await prepImage(f, 256, 0.8, true);
+    if(await saveAvatar(c.toDataURL('image/jpeg', 0.8)) && afterAvatar) afterAvatar();
+  }catch{ toast('couldn\'t read that image'); }
+}
+$('#avIn').onchange = onAvatarFile; $('#avCam').onchange = onAvatarFile;
+
+/* voice notes: tap mic to start, tap again to send, ✕ to cancel */
+let rec=null, recChunks=[], recStart=0, recTimer=null, recCancelled=false;
+function recUI(on){
+  $('#recBar').classList.toggle('hidden',!on); $('#recCancel').classList.toggle('hidden',!on);
+  $('#textBox').classList.toggle('hidden',on); $('#attach').classList.toggle('hidden',on); $('#cam').classList.toggle('hidden',on);
+  $('#mic').style.color = on ? 'var(--blue)' : '';
+  $('#mic').innerHTML = on ? '<svg class="ico" viewBox="0 0 30 30"><path d="M4 15 L26 5 L19 26 L15 17 Z M15 17 L26 5"/></svg>'
+    : '<svg class="ico" viewBox="0 0 30 30"><rect x="11" y="4" width="8" height="14" rx="4"/><path d="M7 14a8 8 0 0 0 16 0M15 22v4"/></svg>';
+}
+$('#mic').onclick = async () => {
+  if(rec){ rec.stop(); return; }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+    rec = new MediaRecorder(stream, mime?{mimeType:mime}:{});
+    recChunks=[]; recCancelled=false; recStart=Date.now();
+    rec.ondataavailable = e => e.data.size && recChunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t=>t.stop()); clearInterval(recTimer);
+      const dur = (Date.now()-recStart)/1000, type = rec.mimeType || 'audio/webm';
+      rec=null; recUI(false);
+      if(recCancelled || dur<0.6) return;
+      const blob = new Blob(recChunks, {type});
+      sendPayload(openPeer, {t:'voice', mime:type, dur, _upload: await blob.arrayBuffer()}, URL.createObjectURL(blob));
+    };
+    rec.start(); recUI(true);
+    $('#recTime').textContent='0:00';
+    recTimer = setInterval(()=>{ $('#recTime').textContent = fmtDur((Date.now()-recStart)/1000); }, 250);
+  }catch(e){ rec=null; toast('microphone not allowed'); }
+};
+$('#recCancel').onclick = () => { if(rec){ recCancelled=true; rec.stop(); } };
+
+/* ---------------- sheets ---------------- */
+function sheet(build){
+  const s = el('div','sheet'); const c = el('div','card doodle'); s.append(c);
+  s.onclick = e => { if(e.target===s) s.remove(); };
+  build(c, ()=>s.remove());
+  $('#sheetHost').append(s);
+  return s;
+}
+$('#newChat').onclick = () => sheet((c, close) => {
+  c.append(el('h3','','new chat'));
+  const f = el('label','field doodle'); const i = el('input'); i.placeholder="friend's username"; i.autocapitalize='off'; f.append(i);
+  const err = el('div','err'); const go = el('button','btn blue doodle','start chatting');
+  const mine = el('div','hint'); mine.textContent = `your username: ${myProfile.username}`;
+  c.append(f, err, go, mine);
+  setTimeout(()=>i.focus(), 50);
+  const run = async () => {
+    const name = i.value.trim().toLowerCase(); if(!name) return;
+    if(name===myProfile.username){ err.textContent='that\'s you :)'; return; }
+    const {data} = await sb.from('profiles').select('*').eq('username', name).maybeSingle();
+    if(!data){ err.textContent='nobody with that name yet'; return; }
+    profiles[data.id]=data; close(); openChat(data.id);
+  };
+  go.onclick = run; i.onkeydown = e => { if(e.key==='Enter') run(); };
+});
+
+async function showSafety(){
+  const p = profiles[openPeer]; const nums = await safetyNumber(openPeer);
+  sheet((c, close) => {
+    c.append(el('h3','','safety number'));
+    const g = el('div','safety'); nums.forEach(n=>g.append(el('span','',n))); c.append(g);
+    c.append(el('p','hint',`Compare these numbers with ${p.username} in person or on a call. If they match on both phones, nobody is listening in between you.`));
+    const ok = el('button','btn doodle','ok'); ok.onclick=close; c.append(ok);
+  });
+}
+$('#peerLock').onclick = showSafety; $('#peerAv').onclick = showSafety; $('#peerName').onclick = showSafety;
+
+let boil = LS.get('dm_boil'); if(boil===null) boil = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let boilTimer=null;
+function setBoil(on){
+  boil=on; LS.set('dm_boil',on); clearInterval(boilTimer);
+  if(on){ let s=0; boilTimer=setInterval(()=>{ s=(s+1)%3; $('#turb').setAttribute('seed', [3,8,13][s]); }, 180); }
+  else $('#turb').setAttribute('seed', 3);
+}
+setBoil(boil);
+
+$('#openSettings').onclick = () => sheet((c, close) => {
+  c.append(el('h3','','settings'));
+  const row = el('div','avrow'); const who = el('div',''); who.innerHTML='you are<br><b style="color:var(--blue);font-size:26px"></b>'; who.querySelector('b').textContent=myProfile.username;
+  const btns = el('div','avbtns');
+  const draw = () => {
+    row.innerHTML=''; row.append(avatarEl(myProfile,'lg'), who);
+    btns.innerHTML='';
+    const pick = el('button','btn doodle','choose photo'); pick.onclick = () => $('#avIn').click();
+    const snap = el('button','btn doodle','take photo');  snap.onclick = () => $('#avCam').click();
+    btns.append(pick, snap);
+    if(myProfile.avatar){ const rm = el('button','btn doodle','remove'); rm.style.color='var(--red)'; rm.onclick = async () => { if(await saveAvatar(null)) draw(); }; btns.append(rm); }
+  };
+  afterAvatar = draw; draw(); c.append(row, btns);
+  const t = el('button','toggle'); const lab = () => t.innerHTML = `<span>wiggly lines</span><span style="color:var(--blue)">${boil?'on':'off'}</span>`; lab();
+  t.onclick = () => { setBoil(!boil); lab(); }; c.append(t);
+  c.append(el('p','hint','Your secret key lives only in this browser. Clearing site data or logging out means old messages can\'t be opened again.'));
+  const out = el('button','btn doodle','log out'); out.style.color='var(--red)';
+  out.onclick = async () => {
+    if(!confirm('Log out? Your key on this device is deleted and old messages become unreadable.')) return;
+    await sb.auth.signOut(); LS.del('dm_keys'); await Native.wipe(); location.reload();
+  };
+  c.append(out);
+});
+
+/* ---------------- Android back button + lifecycle ---------------- */
+if(Native.on){
+  const App = Native.plug('App');
+  App.addListener('backButton', () => {
+    const viewer = document.querySelector('.viewer');
+    if(viewer){ viewer.remove(); return; }
+    const sheets = document.querySelectorAll('#sheetHost .sheet');
+    if(sheets.length){ sheets[sheets.length-1].remove(); return; }
+    if(rec){ $('#recCancel').click(); return; }
+    if(openPeer){ $('#back').click(); return; }
+    App.exitApp();
+  });
+  App.addListener('pause', () => Native.backup());       // session tokens refresh in the background
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState==='hidden') Native.backup(); });
+  window.addEventListener('online', () => Native.backup());
+}
+
+boot().then(()=>Native.backup()).catch(e=>{ console.error(e); toast(e.message||'something broke'); });
+</script>
+</body>
+</html>
