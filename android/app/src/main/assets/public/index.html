@@ -88,6 +88,12 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .tail .f{fill:var(--paper);stroke:none}
 .tail .s{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:url(#wob)}
 .bubble.pending{opacity:.55}
+.bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}
+.bubble.picked{transform:scale(.95)}
+.menu{display:flex;flex-direction:column;gap:6px}
+.menu button{--r:20px;padding:10px 18px;font-size:23px;text-align:left}
+.menu button.danger{color:var(--red)}
+.menu .quote{color:var(--soft);font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bubble.locked{color:var(--soft)!important;font-size:18px}
 .status{text-align:right;font-size:18px;color:var(--ink);padding:6px 14px 0}
 .bubble.media{padding:8px}
@@ -400,7 +406,8 @@ async function startApp(){
   const {data, error} = await sb.from('messages').select('*')
     .or(`sender.eq.${me},recipient.eq.${me}`).order('created_at', {ascending:true}).limit(2000);
   if(error) toast(error.message);
-  (data||[]).forEach(m=>msgs.set(m.id, m));
+  const hid = new Set(LS.get('dm_hidden_'+me) || []);
+  (data||[]).forEach(m=>{ if(!hid.has(m.id)) msgs.set(m.id, m); });
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
   await Promise.all([...msgs.values()].map(decryptMsg));
   // anything that reached us while offline is now "delivered"
@@ -409,6 +416,7 @@ async function startApp(){
   sb.channel('inbox-'+me)
     .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages', filter:`recipient=eq.${me}`}, p=>onIncoming(p.new))
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${me}`}, p=>onReceipt(p.new))
+    .on('postgres_changes', {event:'DELETE', schema:'public', table:'messages'}, p=>{ if(p.old && p.old.id) dropMsg(p.old.id); })
     .subscribe();
 
   show('list');
@@ -455,6 +463,58 @@ async function onIncoming(m){
   }
   refresh(m.sender);
 }
+/* ---------------- deleting ---------------- */
+function dropMsg(id){
+  const m = msgs.get(id); if(!m) return;
+  msgs.delete(id);
+  if(blobUrls[id]){ if(playingId===id) stopAudio(); URL.revokeObjectURL(blobUrls[id]); delete blobUrls[id]; }
+  delete plain[id];
+  refresh(peerOf(m));
+}
+function hideForMe(m){
+  const h = LS.get('dm_hidden_'+me) || [];
+  h.push(m.id); LS.set('dm_hidden_'+me, h.slice(-5000));
+  Native.backup();
+  dropMsg(m.id);
+}
+async function deleteForEveryone(m){
+  const p = plain[m.id] || {};
+  const {error} = await sb.from('messages').delete().eq('id', m.id).eq('sender', me);
+  if(error){ toast('couldn\'t delete: '+error.message); return; }
+  if(p.path) sb.storage.from('media').remove([p.path]).then(()=>{});
+  dropMsg(m.id);
+}
+function msgMenu(m, b){
+  const p = plain[m.id] || {};
+  b.classList.add('picked');
+  if(navigator.vibrate) navigator.vibrate(18);
+  const s = sheet((c, close) => {
+    const menu = el('div','menu');
+    const q = p.t==='text' ? p.text : p.t==='img' ? '📷 photo' : p.t==='voice' ? '🎤 voice note' : '🔒 message';
+    menu.append(el('div','quote', q));
+    const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
+    if(p.t==='text') item('copy', () => { navigator.clipboard.writeText(p.text).then(()=>toast('copied'), ()=>toast('couldn\'t copy')); });
+    item('delete for me', () => hideForMe(m), 'danger');
+    if(m.sender===me) item('delete for everyone', () => deleteForEveryone(m), 'danger');
+    item('cancel', () => {});
+    c.append(menu);
+  });
+  const done = () => b.classList.remove('picked');
+  new MutationObserver((_, o) => { if(!s.isConnected){ done(); o.disconnect(); } }).observe($('#sheetHost'), {childList:true});
+}
+function longPress(b, m){
+  let t = null, x0 = 0, y0 = 0, fired = false;
+  const cancel = () => { clearTimeout(t); t = null; };
+  b.addEventListener('pointerdown', e => {
+    fired = false; x0 = e.clientX; y0 = e.clientY;
+    cancel(); t = setTimeout(() => { fired = true; msgMenu(m, b); }, 480);
+  });
+  b.addEventListener('pointermove', e => { if(t && Math.hypot(e.clientX-x0, e.clientY-y0) > 10) cancel(); });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev => b.addEventListener(ev, cancel));
+  b.addEventListener('click', e => { if(fired){ e.stopPropagation(); e.preventDefault(); fired = false; } }, true);
+  b.addEventListener('contextmenu', e => { e.preventDefault(); if(!fired){ cancel(); fired = true; msgMenu(m, b); } });
+}
+
 function onReceipt(m){
   const old = msgs.get(m.id); if(!old) return;
   old.delivered_at = m.delivered_at; old.read_at = m.read_at;
@@ -573,6 +633,7 @@ function bubbleFor(m){
   else if(p.t==='voice'){ b.classList.add('media'); b.append(voiceEl(m,p)); }
   else { b.classList.add('locked'); b.textContent='🔒 can\'t unlock this one (their key changed)'; }
   b.insertAdjacentHTML('beforeend', TAIL);
+  if(!m.pending) longPress(b, m);
   return b;
 }
 

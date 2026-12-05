@@ -29,6 +29,11 @@ revoke all on function public.unregister_push(text) from public, anon;
 grant execute on function public.register_push(text)   to authenticated;
 grant execute on function public.unregister_push(text) to authenticated;
 
+-- The Edge Function's admin role also needs explicit access on newer projects.
+grant usage on schema public to service_role;
+grant select, delete on public.push_tokens to service_role;
+grant select on public.profiles to service_role;
+
 -- Fire the Edge Function on every new message.
 create or replace function public.notify_push() returns trigger
 language plpgsql security definer set search_path = public, extensions as $$
