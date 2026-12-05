@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "480512690262",
+    "project_id": "chachachat-fb1aa",
+    "storage_bucket": "chachachat-fb1aa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:480512690262:android:d125f65639aa9aa30393f7",
+        "android_client_info": {
+          "package_name": "app.doodle.messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBySMvW8C8hAhLXkIfR2o1vqgFyd_qzM-E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

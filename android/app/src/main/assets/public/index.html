@@ -414,6 +414,30 @@ async function startApp(){
   show('list');
   renderMeAv();
   renderList();
+  pushSync(); setTimeout(pushSync, 4000);
+}
+
+/* ---------------- push notifications (Android) ----------------
+   The native side stores the Firebase token and the chat to open (after a notification tap)
+   in Preferences; here we register the token with Supabase and open that chat. */
+async function pushSync(){
+  if(!Native.on || !me) return;
+  try{
+    const P = Native.plug('Preferences');
+    const {value:tok} = await P.get({key:'fcm_token'});
+    if(tok && tok !== LS.get('dm_pushtok_'+me)){
+      const {error} = await sb.rpc('register_push', {t:tok});
+      if(!error) LS.set('dm_pushtok_'+me, tok); else console.warn('push register', error.message);
+    }
+    const {value:peer} = await P.get({key:'open_peer'});
+    if(peer){
+      await P.remove({key:'open_peer'});
+      if(peer !== openPeer && await getProfile(peer)){
+        document.querySelectorAll('#sheetHost .sheet, .viewer').forEach(x=>x.remove());
+        openChat(peer);
+      }
+    }
+  }catch(e){ console.warn('pushSync', e); }
 }
 
 async function onIncoming(m){
@@ -770,6 +794,7 @@ $('#openSettings').onclick = () => sheet((c, close) => {
   const out = el('button','btn doodle','log out'); out.style.color='var(--red)';
   out.onclick = async () => {
     if(!confirm('Log out? Your key on this device is deleted and old messages become unreadable.')) return;
+    try{ const t = LS.get('dm_pushtok_'+me); if(t) await sb.rpc('unregister_push', {t}); LS.del('dm_pushtok_'+me); }catch{}
     await sb.auth.signOut(); LS.del('dm_keys'); await Native.wipe(); location.reload();
   };
   c.append(out);
@@ -787,7 +812,8 @@ if(Native.on){
     if(openPeer){ $('#back').click(); return; }
     App.exitApp();
   });
-  App.addListener('pause', () => Native.backup());       // session tokens refresh in the background
+  App.addListener('pause', () => Native.backup());
+  App.addListener('resume', () => { pushSync(); markRead(); });       // session tokens refresh in the background
   document.addEventListener('visibilitychange', () => { if(document.visibilityState==='hidden') Native.backup(); });
   window.addEventListener('online', () => Native.backup());
 }

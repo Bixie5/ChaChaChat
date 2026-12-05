@@ -1,0 +1,110 @@
+// ChaChaChat "push" Edge Function.
+// Called by the database trigger for every new message. Sends a data-only,
+// high-priority Firebase message carrying the ENCRYPTED message; the phone decrypts it.
+//
+// Secrets (Edge Functions -> Secrets):
+//   FCM_SERVICE_ACCOUNT = the whole Firebase service-account JSON file
+//   PUSH_SECRET         = the same value as 'x-push-secret' in supabase_push.sql
+// "Verify JWT" must be OFF for this function (the trigger uses PUSH_SECRET instead).
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const sb = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+);
+
+let cached: { token: string; exp: number } | null = null;
+
+const b64url = (b: Uint8Array | string) =>
+  btoa(typeof b === "string" ? b : String.fromCharCode(...b))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function googleToken(sa: { client_email: string; private_key: string }) {
+  const now = Math.floor(Date.now() / 1000);
+  if (cached && cached.exp > now + 60) return cached.token;
+  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = b64url(JSON.stringify({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now, exp: now + 3600,
+  }));
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey(
+    "pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"],
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claim}`),
+  ));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${header}.${claim}.${b64url(sig)}`,
+    }),
+  });
+  const j = await res.json();
+  if (!j.access_token) throw new Error("google auth failed: " + JSON.stringify(j));
+  cached = { token: j.access_token, exp: now + (j.expires_in ?? 3600) };
+  return cached.token;
+}
+
+Deno.serve(async (req) => {
+  if (req.headers.get("x-push-secret") !== Deno.env.get("PUSH_SECRET")) {
+    return new Response("unauthorized", { status: 401 });
+  }
+  try {
+    const { record: m } = await req.json();
+    if (!m?.recipient) return new Response("skip");
+
+    const [{ data: toks }, { data: snd }] = await Promise.all([
+      sb.from("push_tokens").select("token").eq("user_id", m.recipient),
+      sb.from("profiles").select("username, public_key").eq("id", m.sender).single(),
+    ]);
+    if (!toks?.length || !snd) return new Response("no tokens");
+
+    const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT")!);
+    const access = await googleToken(sa);
+    // FCM data limit is 4 KB; very long texts are sent without the body ("new message").
+    const small = (m.ciphertext?.length ?? 0) < 3000;
+
+    await Promise.all(toks.map(async ({ token }) => {
+      const r = await fetch(
+        `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: {
+              token,
+              android: { priority: "HIGH", ttl: "86400s" },
+              data: {
+                id: String(m.id),
+                sender: String(m.sender),
+                name: String(snd.username),
+                px: String(snd.public_key?.x ?? ""),
+                py: String(snd.public_key?.y ?? ""),
+                iv: small ? String(m.iv) : "",
+                ct: small ? String(m.ciphertext) : "",
+                at: String(m.created_at),
+              },
+            },
+          }),
+        },
+      );
+      if (r.status === 404 || r.status === 400) {
+        const t = await r.text();
+        if (t.includes("UNREGISTERED") || t.includes("not a valid FCM registration token")) {
+          await sb.from("push_tokens").delete().eq("token", token);
+        }
+      }
+    }));
+    return new Response("ok");
+  } catch (e) {
+    console.error(e);
+    return new Response(String(e), { status: 500 });
+  }
+});
