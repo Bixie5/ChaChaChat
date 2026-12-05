@@ -50,6 +50,17 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
+      # Emoji art: OpenMoji (CC BY-SA 4.0). Fetched here so the binary font needn't live in git.
+      # If the download ever fails the build continues and emojis just use the phone's own style.
+      - name: Fetch OpenMoji emoji font
+        continue-on-error: true
+        run: |
+          mkdir -p www/fonts
+          curl -fsSL -o /tmp/openmoji-font.zip https://github.com/hfg-gmuend/openmoji/releases/download/17.0.0/openmoji-font.zip
+          unzip -p /tmp/openmoji-font.zip OpenMoji-color-glyf_colr_0/OpenMoji-color-glyf_colr_0.woff2 > www/fonts/openmoji-color.woff2
+          [ -s www/fonts/openmoji-color.woff2 ] || rm -f www/fonts/openmoji-color.woff2
+          ls -l www/fonts
+
       - name: Copy the web app into the Android project
         run: npx cap sync android
 
