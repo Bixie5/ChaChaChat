@@ -21,7 +21,9 @@
   --soft2:color-mix(in srgb,var(--ink) 72%,var(--bg));
   --line:2.6px;
 }
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img{-webkit-user-drag:none;user-drag:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font-family:"Patrick Hand","Comic Sans MS",cursive;font-size:20px;overscroll-behavior:none}
 button,input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0}
@@ -1009,17 +1011,17 @@ function renderList(){
 function hue(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h} 70% var(--avl))`; }
 
 /* ---------------- chat list selection (long press) ---------------- */
-const lsSel = new Set(); let lsMode = false;
+const lsSel = new Set(); let lsMode = false, lsFiredAt = 0;
 function chatRowPress(row, peer){
   let t = null, x0 = 0, y0 = 0, fired = false;
   const cancel = () => { clearTimeout(t); t = null; };
   row.addEventListener('pointerdown', e => { fired = false; x0 = e.clientX; y0 = e.clientY; cancel();
-    t = setTimeout(() => { fired = true; if(navigator.vibrate) navigator.vibrate(15); toggleListSel(peer); }, 450); });
+    t = setTimeout(() => { fired = true; lsFiredAt = Date.now(); if(navigator.vibrate) navigator.vibrate(15); toggleListSel(peer); }, 450); });
   row.addEventListener('pointermove', e => { if(t && Math.hypot(e.clientX-x0, e.clientY-y0) > 10) cancel(); });
   ['pointerup','pointercancel','pointerleave'].forEach(ev => row.addEventListener(ev, cancel));
-  row.addEventListener('contextmenu', e => { e.preventDefault(); if(!fired){ cancel(); fired = true; toggleListSel(peer); } });
+  row.addEventListener('contextmenu', e => { e.preventDefault(); if(!fired && Date.now() - lsFiredAt > 700){ cancel(); fired = true; lsFiredAt = Date.now(); toggleListSel(peer); } });
   row.addEventListener('click', e => {
-    if(fired){ fired = false; return; }
+    if(fired || Date.now() - lsFiredAt < 700){ fired = false; return; }
     if(lsMode) toggleListSel(peer); else openChat(peer);
   });
 }
@@ -2606,6 +2608,8 @@ $('#regRestore').onclick = async () => {
   try{ await runRestore(t => { b.textContent = t; }); location.reload(); }
   catch(e){ err.textContent = e.message; b.textContent = 'restore from Google backup'; b.disabled = false; }
 };
+
+document.addEventListener('contextmenu', e => { if(!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); });
 
 /* ---------------- Android back button + lifecycle ---------------- */
 if(Native.on){
