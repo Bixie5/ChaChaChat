@@ -186,11 +186,25 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 @keyframes blink{50%{opacity:.2}}
 
 /* sheets */
-.sheet{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(2px);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(2px);display:flex;align-items:flex-end;justify-content:center;z-index:28}
 .sheet .card{--r:28px;background:var(--paper);width:min(520px,100% - 20px);margin:10px 10px calc(14px + env(safe-area-inset-bottom));padding:22px;display:flex;flex-direction:column;gap:14px}
 .sheet h3{margin:0;font-weight:400;font-size:30px}
 .safety{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:6px 16px;font-size:24px;letter-spacing:1px;color:var(--blue)}
 .toggle{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:22px}
+.info{position:fixed;inset:0;z-index:25;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.info .scroll{flex:1;overflow-y:auto;padding:6px 18px 30px;display:flex;flex-direction:column;gap:18px}
+.info .hero{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.info .hero .nm{font-size:34px;line-height:1.1}
+.info .acts{display:flex;justify-content:center;gap:14px}
+.info .acts button{--r:22px;min-width:84px;padding:10px 12px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:18px;color:var(--blue)}
+.info .acts button svg.ico{width:28px;height:28px}
+.info .sec{display:flex;flex-direction:column;gap:10px}
+.info .sec h4{margin:0;font-weight:400;font-size:24px;display:flex;justify-content:space-between;align-items:baseline}
+.info .sec h4 small{font-size:17px;color:var(--soft)}
+.info .mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.info .mgrid .cell{aspect-ratio:1;--r:14px;overflow:hidden;position:relative;background:var(--paper);display:grid;place-items:center;font-size:30px}
+.info .mgrid img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:cover;border-radius:12px}
+.info .row2{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:22px;padding:6px 2px;text-align:left}
 .viewer{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 97%,transparent);z-index:30;display:grid;place-items:center;padding:16px}
 .viewer img{max-width:100%;max-height:100%;border-radius:12px}
 .avview img{width:min(94vw,72vh);height:min(94vw,72vh);object-fit:cover;border-radius:8px}
@@ -1176,7 +1190,7 @@ function markRead(){
   if(ids.length) sb.from('messages').update({read_at:t}).in('id', ids).then(()=>{});
 }
 document.addEventListener('visibilitychange', markRead);
-$('#back').onclick = () => { closeStickers(); closeAttach(); exitSel(); clearEdit(true); clearReply(); openPeer=null; stopAudio(); show('list'); renderList(); };
+$('#back').onclick = () => { if(window.__infoClose) window.__infoClose(); closeStickers(); closeAttach(); exitSel(); clearEdit(true); clearReply(); openPeer=null; stopAudio(); show('list'); renderList(); };
 
 const TAIL = `<svg class="tail" viewBox="0 0 50 50"><path class="f" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34 L 36 18 Z"/><path class="s" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34"/></svg>`;
 
@@ -2078,6 +2092,74 @@ async function showSafety(){
     const ok = el('button','btn doodle','ok'); ok.onclick=close; c.append(ok);
   });
 }
+/* ---------------- contact / group info screen (tap the name at the top of a chat) ---------------- */
+function infoScreen(peer){
+  if(!peer || !profiles[peer]) return;
+  const grp = isGroup(peer), root = el('div','info'), top = el('div','top'), sc = el('div','scroll');
+  const back = el('button','iconbtn'); back.setAttribute('aria-label','back');
+  back.innerHTML = '<svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>';
+  const close = () => { root.remove(); window.__infoClose = null; };
+  back.onclick = close; window.__infoClose = close;
+  top.append(back, el('h1','', grp ? 'group info' : 'contact info')); top.querySelector('h1').style.fontSize = '30px';
+  root.append(top, sc); document.body.append(root);
+
+  const hero = el('div','hero'), av = avatarEl(profiles[peer],'lg'); av.style.cursor = 'pointer'; av.onclick = () => viewAvatar(peer);
+  hero.append(av, el('div','nm', nameOf(peer)));
+  if(grp) hero.append(el('div','hint', (groups.get(gid(peer))||{members:[]}).members.length + ' members'));
+  else if(nicks()[peer]) hero.append(el('div','hint', '@' + profiles[peer].username));
+  else hero.append(el('div','hint', '@' + profiles[peer].username));
+  sc.append(hero);
+
+  const acts = el('div','acts');
+  const act = (label, svg, fn) => { const b = el('button','doodle'); b.innerHTML = svg + '<span></span>'; b.querySelector('span').textContent = label; b.onclick = fn; acts.append(b); return b; };
+  if(!grp){
+    act('voice','<svg class="ico" viewBox="0 0 30 30"><path d="M8.5 4.5 C6.2 4.6 4.4 6.6 4.8 9 C6.3 16.6 13.6 23.8 21.2 25.2 C23.6 25.6 25.5 23.8 25.6 21.6 L25.6 19.4 L20.8 17.3 L18.4 19.8 C14.9 18.3 11.7 15.1 10.2 11.6 L12.7 9.2 L10.6 4.5 Z"/></svg>', () => { close(); $('#callA').click(); });
+    act('video','<svg class="ico" viewBox="0 0 30 30"><rect x="3.5" y="8.5" width="16" height="13" rx="3.5"/><path d="M19.5 13.2 L26.5 9.3 V20.7 L19.5 16.8"/></svg>', () => { close(); $('#callV').click(); });
+  }
+  const mb = act('', '', null);
+  const paintMute = () => { const on = muted().has(peer); mb.innerHTML = '<svg class="ico" viewBox="0 0 30 30"><path d="M8 20 V13 a7 7 0 0 1 14 0 V20 L24 23 H6 Z M12.5 26 h5' + (on ? '' : ' M4 4 L26 26') + '"/></svg><span>' + (on ? 'unmute' : 'mute') + '</span>'; };
+  mb.onclick = () => { const m2 = muted(); m2.has(peer) ? m2.delete(peer) : m2.add(peer); savePref('dm_muted', [...m2]); paintMute(); };
+  paintMute(); sc.append(acts);
+
+  // media shared in this chat
+  const items = [...msgs.values()].filter(m => threadOf(m) === peer && plain[m.id] && plain[m.id].t === 'img' && !plain[m.id].sticker)
+    .sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+  const voices = [...msgs.values()].filter(m => threadOf(m) === peer && plain[m.id] && plain[m.id].t === 'voice').length;
+  const ms = el('div','sec'), mh = el('h4','','media'); mh.append(el('small','', items.length + ' photo' + (items.length===1?'':'s') + (voices ? ' · ' + voices + ' voice note' + (voices===1?'':'s') : '')));
+  ms.append(mh);
+  if(!items.length) ms.append(el('div','hint','no photos yet'));
+  else {
+    const grid = el('div','mgrid'); ms.append(grid);
+    const shown = items.slice(0, 60);
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting){ io.unobserve(en.target); en.target.__load(); } }), {root: sc}) : null;
+    shown.forEach(m => {
+      const cell = el('button','cell doodle'); cell.textContent = '📷';
+      cell.__load = async () => { try{ const u = await getMedia(m, plain[m.id]); cell.textContent = ''; const i = el('img'); i.src = u; i.alt = ''; cell.append(i); cell.onclick = () => viewImage(u); }catch{ cell.textContent = '⚠️'; } };
+      grid.append(cell); io ? io.observe(cell) : cell.__load();
+    });
+    if(items.length > shown.length) ms.append(el('div','hint','showing the latest ' + shown.length));
+  }
+  sc.append(ms);
+
+  if(!grp){
+    // common groups
+    const common = [...groups.values()].filter(g => g.members.includes(me) && g.members.includes(peer));
+    const gs = el('div','sec'), gh = el('h4','','groups in common'); gh.append(el('small','', String(common.length))); gs.append(gh);
+    if(!common.length) gs.append(el('div','hint','no groups in common'));
+    const gl = el('div','glist'); gl.style.maxHeight = 'none';
+    common.forEach(g => { const r = memberRow(me, null); r.innerHTML = ''; r.append(avatarEl(profiles['g:'+g.id]), Object.assign(el('div','nm'), {textContent: g.name}), el('span','tag', g.members.length + ' members'));
+      r.onclick = () => { close(); openChat('g:'+g.id); }; gl.append(r); });
+    gs.append(gl); sc.append(gs);
+
+    const nk = el('button','row2'); nk.innerHTML = '<span>' + (nicks()[peer] ? 'change nickname' : 'add nickname') + '</span><span style="color:var(--blue)">›</span>';
+    nk.onclick = () => { close(); setNickname(peer); };
+    const sf = el('button','row2'); sf.innerHTML = '<span>safety number</span><span style="color:var(--blue)">›</span>'; sf.onclick = () => showSafety();
+    sc.append(nk, sf);
+  } else {
+    const gi = el('button','btn doodle','members & group settings'); gi.onclick = () => { groupInfo(); };
+    sc.append(gi);
+  }
+}
 $('#peerLock').onclick = showSafety; $('#peerAv').onclick = () => viewAvatar(openPeer); $('#peerName').onclick = showSafety;
 
 let boil = LS.get('dm_boil'); if(boil===null) boil = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2621,7 +2703,7 @@ function editGroup(g){
 }
 { const oldAv = $('#peerAv').onclick, oldNm = $('#peerName').onclick, oldLk = $('#peerLock').onclick;
   $('#peerAv').onclick   = e => isGroup(openPeer) ? groupInfo() : (oldAv && oldAv.call(e.currentTarget, e));
-  $('#peerName').onclick = e => isGroup(openPeer) ? groupInfo() : (oldNm && oldNm.call(e.currentTarget, e));
+  $('#peerName').onclick = () => infoScreen(openPeer);
   $('#peerLock').onclick = e => isGroup(openPeer) ? groupInfo() : (oldLk && oldLk.call(e.currentTarget, e)); }
 
 /* =====================================================================
@@ -2855,6 +2937,7 @@ if(Native.on){
     if(viewer){ viewer.remove(); return; }
     const sheets = document.querySelectorAll('#sheetHost .sheet');
     if(sheets.length){ sheets[sheets.length-1].remove(); return; }
+    if(window.__infoClose){ window.__infoClose(); return; }
     if(!$('#attachMenu').classList.contains('hidden')){ closeAttach(); return; }
     if(stkOpen()){ closeStickers(); return; }
     if(selMode){ exitSel(); return; }
