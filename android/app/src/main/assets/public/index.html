@@ -10,15 +10,19 @@
 <script src="config.js"></script>
 <style>
 :root{
+  --bg:#ffffff;
   --paper:#ffffff;
   --ink:#141414;
-  --blue:#1f1fd1;
+  --blue:#1f1fd1;          /* accent */
   --soft:#8a8a8a;
   --red:#d12a1f;
+  --out:#1f1fd1; --outFill:#ffffff; --inInk:#141414; --inFill:#ffffff;
+  --avl:35%; --fs:1;
+  --soft2:color-mix(in srgb,var(--ink) 72%,var(--bg));
   --line:2.6px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font-family:"Patrick Hand","Comic Sans MS",cursive;font-size:20px;overscroll-behavior:none}
 button,input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0}
 button{cursor:pointer}
@@ -48,7 +52,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 /* forms */
 .center{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px;max-width:460px;width:100%;margin:0 auto}
 .center h2{font-weight:400;font-size:40px;margin:0 0 4px;line-height:1.05}
-.center p{margin:0;color:#444;line-height:1.3}
+.center p{margin:0;color:var(--soft2);line-height:1.3}
 .field{--r:22px;padding:12px 18px;width:100%;font-size:22px}
 .field input,.field textarea{width:100%;font-size:22px}
 .btn{--r:24px;padding:10px 22px;font-size:24px;align-self:flex-start}
@@ -67,8 +71,12 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .avbtns{display:flex;flex-wrap:wrap;gap:10px}
 .avbtns .btn{font-size:19px;padding:6px 14px;align-self:auto}
 .chatrow .mid{flex:1;min-width:0}
+.searchsec{font-size:17px;color:var(--soft);padding:14px 4px 2px}
+.row.sel{background:color-mix(in srgb,var(--blue) 16%,transparent);border-radius:14px}
+.bubble .edited{font-size:14px;color:var(--soft);margin-left:8px}
+#chat.selecting .composer,#chat.selecting .replybar{display:none}
 .chatrow .who{font-size:24px;line-height:1.1}
-.chatrow .prev{color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px}
+.chatrow .prev{color:var(--soft2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px}
 .chatrow .meta{text-align:right;font-size:15px;color:var(--soft);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .dot{--r:50%;min-width:26px;height:26px;padding:0 6px;color:var(--blue);display:grid;place-items:center;font-size:16px}
 .empty{text-align:center;color:var(--soft);margin-top:60px;line-height:1.4}
@@ -95,12 +103,13 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .replybar .txt{flex:1;min-width:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .replybar .txt small{display:block;font-size:14px;color:var(--soft)}
 .bubble{position:relative;max-width:80%;padding:12px 22px 13px;font-size:23px;line-height:1.22;
-  white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);--r:28px}
-.row.out .bubble{color:var(--blue)}
-.row.in  .bubble{color:var(--ink)}
+  white-space:pre-wrap;overflow-wrap:anywhere;--r:28px;border-radius:var(--r);font-size:calc(23px * var(--fs))}
+.row.out .bubble{color:var(--out);background:var(--outFill)}
+.row.in  .bubble{color:var(--inInk);background:var(--inFill)}
 .tail{position:absolute;left:-20px;bottom:-16px;width:50px;height:50px;overflow:visible;pointer-events:none}
 .row.out .tail{left:auto;right:-20px;transform:scaleX(-1)}
-.tail .f{fill:var(--paper);stroke:none}
+.row.out .tail .f{fill:var(--outFill);stroke:none}
+.row.in .tail .f{fill:var(--inFill);stroke:none}
 .tail .s{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:url(#wob)}
 .bubble.pending{opacity:.55}
 .bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}
@@ -112,8 +121,8 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .bubble.locked{color:var(--soft)!important;font-size:18px}
 .status{text-align:right;font-size:18px;color:var(--ink);padding:6px 14px 0}
 .bubble.media{padding:8px}
-.bubble img{display:block;max-width:240px;width:100%;border-radius:20px;background:#f2f2f2}
-.imgph{width:240px;max-width:100%;border-radius:20px;background:#f4f4f4;display:grid;place-items:center;color:var(--soft);font-size:17px}
+.bubble img{display:block;max-width:240px;width:100%;border-radius:20px;background:color-mix(in srgb,var(--ink) 8%,var(--bg))}
+.imgph{width:240px;max-width:100%;border-radius:20px;background:color-mix(in srgb,var(--ink) 8%,var(--bg));display:grid;place-items:center;color:var(--soft);font-size:17px}
 .voice{display:flex;align-items:center;gap:10px;padding:4px 10px 4px 4px;min-width:200px}
 .voice .play{--r:50%;width:44px;height:44px;display:grid;place-items:center;flex:none}
 .voice svg.wave{flex:1;height:30px;min-width:90px}
@@ -123,20 +132,82 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 /* composer */
 .composer{display:flex;align-items:flex-end;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
 .composer .box{flex:1;--r:24px;padding:8px 16px;min-height:48px;display:flex;align-items:center}
-.composer textarea{width:100%;resize:none;font-size:22px;line-height:1.2;max-height:140px;padding:0}
+.composer textarea{width:100%;resize:none;font-size:calc(22px * var(--fs));line-height:1.2;max-height:140px;padding:0}
 .rec{flex:1;display:flex;align-items:center;gap:10px;color:var(--red);font-size:22px;padding:0 8px;min-height:48px}
 .rec .live{width:14px;height:14px;border-radius:50%;background:var(--red);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.2}}
 
 /* sheets */
-.sheet{position:fixed;inset:0;background:rgba(255,255,255,.72);backdrop-filter:blur(2px);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(2px);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet .card{--r:28px;background:var(--paper);width:min(520px,100% - 20px);margin:10px 10px calc(14px + env(safe-area-inset-bottom));padding:22px;display:flex;flex-direction:column;gap:14px}
 .sheet h3{margin:0;font-weight:400;font-size:30px}
 .safety{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:6px 16px;font-size:24px;letter-spacing:1px;color:var(--blue)}
 .toggle{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:22px}
-.viewer{position:fixed;inset:0;background:rgba(255,255,255,.97);z-index:30;display:grid;place-items:center;padding:16px}
+.viewer{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 97%,transparent);z-index:30;display:grid;place-items:center;padding:16px}
 .viewer img{max-width:100%;max-height:100%;border-radius:12px}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);--r:20px;padding:8px 18px;background:var(--paper);z-index:40;font-size:19px}
+::placeholder{color:var(--soft);opacity:1}
+/* chat wallpapers */
+.pat-dots #msgs{background-image:radial-gradient(color-mix(in srgb,var(--ink) 16%,transparent) 1.5px,transparent 1.8px);background-size:24px 24px}
+.pat-grid #msgs{background-image:linear-gradient(color-mix(in srgb,var(--ink) 9%,transparent) 1.5px,transparent 1.5px),linear-gradient(90deg,color-mix(in srgb,var(--ink) 9%,transparent) 1.5px,transparent 1.5px);background-size:28px 28px}
+.pat-lines #msgs{background-image:repeating-linear-gradient(transparent 0 31px,color-mix(in srgb,var(--ink) 11%,transparent) 31px 33px)}
+/* reactions */
+.rxbar{display:flex;gap:2px;justify-content:space-between;align-items:center;padding:4px 6px;--r:32px}
+.rxbar button{width:46px;height:46px;border-radius:50%;font-size:28px;display:grid;place-items:center;color:var(--ink)}
+.rxbar button.mine{background:color-mix(in srgb,var(--blue) 20%,transparent)}
+.bubble .rx{position:absolute;bottom:-18px;--r:16px;padding:0 9px;height:30px;display:flex;align-items:center;gap:4px;font-size:18px;background:var(--paper);color:var(--ink);z-index:2;cursor:pointer;white-space:nowrap}
+.row.out .bubble .rx{left:14px}
+.row.in .bubble .rx{right:14px}
+.row.hasrx{margin-bottom:24px}
+.menu button small{color:var(--soft);font-size:16px}
+.pophrt{position:absolute;left:50%;top:50%;font-size:68px;line-height:1;pointer-events:none;z-index:6;animation:pop .85s ease-out forwards}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}30%{transform:translate(-50%,-55%) scale(1.25);opacity:1}100%{transform:translate(-50%,-130%) scale(1);opacity:0}}
+.slots{display:flex;gap:6px;flex-wrap:wrap}
+.slot{width:52px;height:52px;border-radius:14px;font-size:30px;display:grid;place-items:center}
+.slot.on{background:color-mix(in srgb,var(--blue) 18%,transparent);outline:2px solid var(--blue)}
+/* attach menu + stickers */
+.attachmenu{position:absolute;left:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:15;display:flex;flex-direction:column;gap:4px;padding:10px;--r:24px;background:var(--paper)}
+.attachmenu button{display:flex;align-items:center;gap:12px;font-size:22px;padding:4px 14px 4px 4px;text-align:left}
+.attachmenu button .ico{width:34px;height:34px;color:var(--blue)}
+.stk-panel{display:flex;flex-direction:column;height:min(44vh,330px);flex:none}
+.stk-open .composer{padding-bottom:10px}
+.stk-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;flex:none}
+.stk-tab{flex:none;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;font-size:26px;color:var(--blue)}
+.stk-tab img{width:36px;height:36px;object-fit:contain}
+.stk-tab.on{background:color-mix(in srgb,var(--blue) 16%,transparent)}
+.stk-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px 2px;font-size:17px;color:var(--soft)}
+.stk-head span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 10px 12px;align-content:start}
+.stk-grid button{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;padding:4px;-webkit-touch-callout:none;user-select:none}
+.stk-grid img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+.stk-empty{grid-column:1/-1;text-align:center;color:var(--soft);padding:26px 14px;line-height:1.4}
+.bubble.sticker{background:none!important;padding:0;--r:0;border-radius:0}
+.bubble.sticker::before,.bubble.sticker .tail{display:none}
+.bubble.sticker img{width:170px;max-width:100%;height:auto;background:none;border-radius:0}
+.bubble.sticker .imgph{width:170px;background:none}
+#chat.selecting .stk-panel{display:none}
+/* theme sheet */
+.tscroll{overflow-y:auto;max-height:44vh;display:flex;flex-direction:column;gap:14px;padding:2px 2px 6px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:15px;color:var(--soft2)}
+.tile .sw{width:100%;aspect-ratio:1;border-radius:14px;border:2px solid color-mix(in srgb,var(--ink) 25%,transparent);position:relative;overflow:hidden}
+.tile.on .sw{border-color:var(--blue);outline:2px solid var(--blue)}
+.tile.on{color:var(--blue)}
+.tile .sw i{position:absolute;height:24%;width:56%;border-radius:9px;border:2px solid}
+.prevbox{border-radius:18px;padding:6px 6px 22px;border:2px solid color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
+.prevbox .row{margin:12px 0 2px}
+.prevbox .bubble{font-size:20px;padding:8px 18px 9px;user-select:none}
+.crow{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:21px;padding:4px 0;text-align:left}
+.crow .sw2{width:34px;height:34px;border-radius:50%;border:2px solid var(--ink);flex:none}
+.cp{display:flex;flex-direction:column;gap:10px;padding:4px 0 12px}
+.cpsw{display:flex;flex-wrap:wrap;gap:8px}
+.cpdot{width:30px;height:30px;border-radius:50%;border:2px solid color-mix(in srgb,var(--ink) 30%,transparent)}
+.cp input[type=range]{width:100%;accent-color:var(--blue);height:26px}
+.cp input.hex{width:120px;font-size:20px;border-bottom:2px solid var(--ink);padding:2px 4px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg .btn{font-size:19px;padding:6px 14px;align-self:auto}
+.seg .btn.on{color:var(--blue)}
+.sechd{font-size:17px;color:var(--soft);margin-top:4px}
 </style>
 </head>
 <body>
@@ -175,23 +246,29 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 
 <!-- ============ CHAT LIST ============ -->
 <section id="list" class="screen hidden">
-  <div class="top">
+  <div class="top" id="listTop">
     <h1>Chats</h1>
     <button class="iconbtn" id="meAv" aria-label="my profile"></button>
     <button class="iconbtn" id="openSettings" aria-label="settings">
       <svg class="ico" viewBox="0 0 30 30"><circle cx="15" cy="15" r="4"/><path d="M15 3v4M15 23v4M3 15h4M23 15h4M6.5 6.5l3 3M20.5 20.5l3 3M6.5 23.5l3-3M20.5 9.5l3-3"/></svg>
     </button>
   </div>
+  <div class="top hidden" id="searchTop">
+    <button class="iconbtn" id="searchBack" aria-label="close search">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>
+    </button>
+    <label class="field doodle" style="padding:8px 16px"><input id="searchIn" placeholder="search chats or people" autocomplete="off" autocapitalize="off" enterkeyhint="search"></label>
+  </div>
   <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 6 Q 20 1 40 5 T 80 5 T 120 6 T 160 4 T 200 6 T 240 5 T 298 5"/></svg>
   <div class="scroll" id="chatList"></div>
-  <button class="fab doodle" id="newChat" aria-label="new chat">
-    <svg class="ico" viewBox="0 0 30 30"><path d="M15 5v20M5 15h20"/></svg>
+  <button class="fab doodle" id="newChat" aria-label="search">
+    <svg class="ico" viewBox="0 0 30 30"><circle cx="13" cy="13" r="8"/><path d="M19 19 L26 26"/></svg>
   </button>
 </section>
 
 <!-- ============ CONVERSATION ============ -->
 <section id="chat" class="screen hidden">
-  <div class="top">
+  <div class="top" id="chatTop">
     <button class="iconbtn" id="back" aria-label="back">
       <svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>
     </button>
@@ -199,6 +276,18 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     <button class="name" id="peerName"></button>
     <button class="iconbtn" id="peerLock" aria-label="safety number">
       <svg class="ico" viewBox="0 0 30 30"><rect x="6" y="13" width="18" height="13" rx="3"/><path d="M10 13V9a5 5 0 0 1 10 0v4"/></svg>
+    </button>
+  </div>
+  <div class="top hidden" id="selTop">
+    <button class="iconbtn" id="selX" aria-label="cancel selection">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M8 8l14 14M22 8L8 22"/></svg>
+    </button>
+    <div class="name" id="selCount"></div>
+    <button class="iconbtn" id="selCopy" aria-label="copy">
+      <svg class="ico" viewBox="0 0 30 30"><rect x="10" y="10" width="15" height="16" rx="3"/><path d="M20 10V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h3"/></svg>
+    </button>
+    <button class="iconbtn" id="selDel" aria-label="delete" style="color:var(--red)">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M5 8h20M12 8V5h6v3M8 8l1.5 17h11L22 8M13 12v9M17 12v9"/></svg>
     </button>
   </div>
   <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 5 Q 22 9 44 5 T 88 5 T 132 4 T 176 6 T 220 5 T 298 5"/></svg>
@@ -211,14 +300,13 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     </button>
   </div>
   <div class="composer">
-    <button class="iconbtn" id="attach" aria-label="send photo">
-      <svg class="ico" viewBox="0 0 30 30"><rect x="4" y="6" width="22" height="18" rx="3"/><circle cx="11" cy="12" r="2"/><path d="M5 22l7-6 5 4 3-3 5 5"/></svg>
-    </button>
-    <button class="iconbtn" id="cam" aria-label="open camera">
-      <svg class="ico" viewBox="0 0 30 30"><path d="M4 10h5l2-3h8l2 3h5v14H4z"/><circle cx="15" cy="17" r="4.5"/></svg>
+    <button class="iconbtn" id="attach" aria-label="attach">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M21.5 12.5 L12.8 21.2 a3.2 3.2 0 0 1-4.5-4.5 L17.6 7.4 a5 5 0 0 1 7.1 7.1 L15.2 24 a6.8 6.8 0 0 1-9.6-9.6 L13 7"/></svg>
     </button>
     <input type="file" id="fileIn" accept="image/*" hidden>
     <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+    <input type="file" id="stkFiles" accept="image/*" multiple hidden>
+    <input type="file" id="stkPack" accept=".wastickers,.zip,application/zip,application/octet-stream" hidden>
     <input type="file" id="avIn" accept="image/*" hidden>
     <input type="file" id="avCam" accept="image/*" capture="user" hidden>
     <div class="box doodle" id="textBox"><textarea id="text" rows="1" placeholder="say something…"></textarea></div>
@@ -232,6 +320,16 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     <button class="iconbtn hidden" id="send" aria-label="send" style="color:var(--blue)">
       <svg class="ico" viewBox="0 0 30 30"><path d="M4 15 L26 5 L19 26 L15 17 Z M15 17 L26 5"/></svg>
     </button>
+  </div>
+  <div class="stk-panel hidden" id="stkPanel">
+    <div class="stk-tabs" id="stkTabs"></div>
+    <div class="stk-head" id="stkHead"></div>
+    <div class="stk-grid" id="stkGrid"></div>
+  </div>
+  <div class="attachmenu doodle hidden" id="attachMenu">
+    <button id="amPhoto"><svg class="ico" viewBox="0 0 30 30"><rect x="4" y="6" width="22" height="18" rx="3"/><circle cx="11" cy="12" r="2"/><path d="M5 22l7-6 5 4 3-3 5 5"/></svg>photo</button>
+    <button id="amCam"><svg class="ico" viewBox="0 0 30 30"><path d="M4 10h5l2-3h8l2 3h5v14H4z"/><circle cx="15" cy="17" r="4.5"/></svg>camera</button>
+    <button id="amSticker"><svg class="ico" viewBox="0 0 30 30"><path d="M5 8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v10l-8 8H8a3 3 0 0 1-3-3z"/><path d="M25 18h-5a3 3 0 0 0-3 3v5"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/><path d="M11 17q3 3 6 0"/></svg>sticker</button>
   </div>
 </section>
 
@@ -287,6 +385,62 @@ const Native = (() => {
     async wipe(){ if(on){ clearTimeout(timer); try{ await plug('Preferences').remove({key:'dm_backup'}); }catch{} } }
   };
 })();
+
+/* ---------------- themes & colours ---------------- */
+const THEMES = {
+  paper:    {label:'paper',     bg:'#ffffff', paper:'#ffffff', ink:'#141414', soft:'#8a8a8a', accent:'#1f1fd1', out:'#1f1fd1', outFill:'#ffffff', inInk:'#141414', inFill:'#ffffff', red:'#d12a1f'},
+  night:    {label:'night',     bg:'#121214', paper:'#1c1c20', ink:'#f1f1f4', soft:'#9a9aa6', accent:'#8d9bff', out:'#8d9bff', outFill:'#1c1c20', inInk:'#f1f1f4', inFill:'#1c1c20', red:'#ff7a6e'},
+  cyber:    {label:'cyberpunk', bg:'#0b0614', paper:'#150b26', ink:'#e6f7ff', soft:'#8d7bb0', accent:'#ff2bd6', out:'#00f0ff', outFill:'#101a3a', inInk:'#ff2bd6', inFill:'#1a0b2e', red:'#ff4d6d'},
+  sunset:   {label:'sunset',    bg:'#fff4e6', paper:'#fffaf2', ink:'#3b1f14', soft:'#a07a68', accent:'#e8590c', out:'#c2410c', outFill:'#ffd9b8', inInk:'#3b1f14', inFill:'#fffaf2', red:'#c92a2a'},
+  mint:     {label:'mint',      bg:'#eefaf1', paper:'#f8fffa', ink:'#12332a', soft:'#6f9a88', accent:'#1b9c6b', out:'#0f7a52', outFill:'#c9f0dc', inInk:'#12332a', inFill:'#ffffff', red:'#d12a1f'},
+  gum:      {label:'bubblegum', bg:'#fff0f6', paper:'#fff8fb', ink:'#3a1030', soft:'#a7708f', accent:'#e0268f', out:'#c2186f', outFill:'#ffd0e6', inInk:'#3a1030', inFill:'#ffffff', red:'#d12a1f'},
+  ocean:    {label:'ocean',     bg:'#eaf6ff', paper:'#f6fbff', ink:'#0b2a45', soft:'#6d8fab', accent:'#0a6ed1', out:'#075bb0', outFill:'#cde7ff', inInk:'#0b2a45', inFill:'#ffffff', red:'#d12a1f'},
+  terminal: {label:'terminal',  bg:'#000000', paper:'#04110a', ink:'#b9ffcb', soft:'#2fa655', accent:'#35ff6b', out:'#35ff6b', outFill:'#03200e', inInk:'#b9ffcb', inFill:'#000000', red:'#ff5252'}
+};
+const TOKENS = ['bg','paper','ink','soft','accent','out','outFill','inInk','inFill','red'];
+const COLOUR_ROWS = [['bg','background'],['ink','text & lines'],['accent','accent'],['outFill','sent bubble'],['out','sent text & outline'],['inFill','received bubble'],['inInk','received text & outline']];
+let theme = Object.assign({preset:'paper', o:{}, pattern:'none', fs:1}, LS.get('dm_theme') || {});
+if(!THEMES[theme.preset]) theme.preset = 'paper';
+if(!theme.o) theme.o = {};
+const eff = k => theme.o[k] || THEMES[theme.preset][k];
+function hexToRgb(h){ const n = parseInt(h.replace('#','').padEnd(6,'0').slice(0,6), 16); return [(n>>16)&255, (n>>8)&255, n&255]; }
+const rgbToHex = (r,g,b) => '#'+[r,g,b].map(v => Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+function mixHex(a, b, t){ const A = hexToRgb(a), B = hexToRgb(b); return rgbToHex(A[0]*t+B[0]*(1-t), A[1]*t+B[1]*(1-t), A[2]*t+B[2]*(1-t)); }
+const lumOf = h => { const [r,g,b] = hexToRgb(h); return (0.299*r + 0.587*g + 0.114*b) / 255; };
+function hexToHsl(hex){
+  let [r,g,b] = hexToRgb(hex).map(v => v/255); const mx = Math.max(r,g,b), mn = Math.min(r,g,b); let h = 0, s = 0; const l = (mx+mn)/2;
+  if(mx !== mn){ const d = mx-mn; s = l > .5 ? d/(2-mx-mn) : d/(mx+mn);
+    h = mx===r ? (g-b)/d + (g<b?6:0) : mx===g ? (b-r)/d + 2 : (r-g)/d + 4; h *= 60; }
+  return [h, s*100, l*100];
+}
+function hslToHex(h, s, l){
+  s /= 100; l /= 100; const k = n => (n + h/30) % 12, a = s*Math.min(l, 1-l);
+  const f = n => l - a*Math.max(-1, Math.min(k(n)-3, Math.min(9-k(n), 1)));
+  return rgbToHex(f(0)*255, f(8)*255, f(4)*255);
+}
+function applyTheme(){
+  const r = document.documentElement.style, bg = eff('bg'), dark = lumOf(bg) < 0.5;
+  TOKENS.forEach(k => r.setProperty(k==='accent' ? '--blue' : '--'+k, eff(k)));
+  r.setProperty('--avl', dark ? '68%' : '35%'); r.setProperty('--fs', theme.fs); r.colorScheme = dark ? 'dark' : 'light';
+  const chat = document.getElementById('chat');
+  if(chat){ ['dots','grid','lines'].forEach(p => chat.classList.toggle('pat-'+p, theme.pattern===p)); }
+  let m = document.querySelector('meta[name=theme-color]');
+  if(!m){ m = document.createElement('meta'); m.name = 'theme-color'; document.head.append(m); }
+  m.content = bg;
+  if(Native.on){ try{ Native.plug('SystemBars').setStyle({style: dark ? 'DARK' : 'LIGHT'}); }catch{} }   // status bar icons readable on this background
+}
+function saveTheme(){ LS.set('dm_theme', theme); Native.backup(); }
+function pickPreset(id){ theme.preset = id; theme.o = {}; applyTheme(); saveTheme(); }
+function setToken(k, v){                       // keep related colours in step, like the preset does
+  const cur = {}; TOKENS.forEach(t => cur[t] = eff(t).toLowerCase());
+  if(k==='bg') ['paper','outFill','inFill'].forEach(t => { if(cur[t]===cur.bg) theme.o[t] = v; });
+  if(k==='accent' && cur.out===cur.accent) theme.o.out = v;
+  if(k==='ink' && cur.inInk===cur.ink) theme.o.inInk = v;
+  theme.o[k] = v;
+  if(k==='bg' || k==='ink') theme.o.soft = mixHex(eff('ink'), eff('bg'), .55);
+  applyTheme();
+}
+applyTheme();
 
 let sb = null, me = null, myKeys = null, myProfile = null;
 const profiles = {};          // id -> profile
@@ -347,12 +501,11 @@ async function open_(peerId, ivB64, ctBytes){
 }
 async function decryptMsg(m){
   if(plain[m.id]) return plain[m.id];
-  try{
-    const buf = await open_(peerOf(m), m.iv, unb64(m.ciphertext));
-    return plain[m.id] = JSON.parse(dec.decode(buf));
-  }catch(e){
-    return plain[m.id] = {t:'locked'};
-  }
+  let p;
+  try{ p = JSON.parse(dec.decode(await open_(peerOf(m), m.iv, unb64(m.ciphertext)))); }
+  catch(e){ p = {t:'locked'}; }
+  plain[m.id] = p; await decryptReacts(m);
+  return p;
 }
 async function safetyNumber(peerId){
   const p = await getProfile(peerId);
@@ -437,7 +590,8 @@ async function startApp(){
 
   sb.channel('inbox-'+me)
     .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages', filter:`recipient=eq.${me}`}, p=>onIncoming(p.new))
-    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${me}`}, p=>onReceipt(p.new))
+    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${me}`}, p=>onRowUpdate(p.new))
+    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`recipient=eq.${me}`}, p=>onRowUpdate(p.new))
     .on('postgres_changes', {event:'DELETE', schema:'public', table:'messages'}, p=>{ if(p.old && p.old.id) dropMsg(p.old.id); })
     .subscribe();
 
@@ -489,6 +643,8 @@ async function onIncoming(m){
 function dropMsg(id){
   const m = msgs.get(id); if(!m) return;
   msgs.delete(id);
+  delete rx[id];
+  if(typeof selMode!=='undefined' && selMode){ sel.delete(id); if(!sel.size) exitSel(); else paintSel(); }
   if(blobUrls[id]){ if(playingId===id) stopAudio(); URL.revokeObjectURL(blobUrls[id]); delete blobUrls[id]; }
   delete plain[id];
   refresh(peerOf(m));
@@ -506,16 +662,132 @@ async function deleteForEveryone(m){
   if(p.path) sb.storage.from('media').remove([p.path]).then(()=>{});
   dropMsg(m.id);
 }
+/* ---------------- reactions ----------------
+   Each message row has two encrypted slots, react_sender / react_recipient ("iv.ciphertext"),
+   so everybody only ever writes their own reaction and the server never sees the emoji. */
+const DEFAULT_REACTS = {quick:['❤️','😂','😮','😢','🙏','👍'], dbl:'❤️'};
+let reactCfg = Object.assign({}, DEFAULT_REACTS, LS.get('dm_reacts') || {});
+if(!Array.isArray(reactCfg.quick) || reactCfg.quick.length !== 6) reactCfg.quick = DEFAULT_REACTS.quick.slice();
+const saveReactCfg = () => { LS.set('dm_reacts', reactCfg); Native.backup(); };
+const rx = {};                                   // msgId -> {s: sender's emoji, r: recipient's emoji}
+let lastHold = 0;
+const hasReact = id => !!(rx[id] && (rx[id].s || rx[id].r));
+const myReact = m => { const r = rx[m.id]; return r ? (m.sender===me ? r.s : r.r) : null; };
+async function decryptReacts(m){
+  const out = {s:null, r:null};
+  for(const [k, col] of [['s','react_sender'],['r','react_recipient']]){
+    const v = m[col]; if(!v) continue;
+    try{ const [iv, ct] = v.split('.'); out[k] = JSON.parse(dec.decode(await open_(peerOf(m), iv, unb64(ct)))).e || null; }catch{}
+  }
+  rx[m.id] = out;
+}
+async function react(m, emoji){                  // same emoji again takes it back
+  if(!m || m.pending || String(m.id).startsWith('tmp-')) return null;
+  const col = m.sender===me ? 'react_sender' : 'react_recipient', key = m.sender===me ? 's' : 'r';
+  const before = {val: m[col], rx: {...(rx[m.id] || {s:null, r:null})}};
+  const next = myReact(m) === emoji ? null : emoji;
+  let val = null;
+  if(next){ const {iv, ct} = await seal(peerOf(m), enc.encode(JSON.stringify({e: next}))); val = iv + '.' + b64(ct); }
+  m[col] = val; rx[m.id] = {...before.rx, [key]: next}; refresh(peerOf(m));
+  sb.from('messages').update({[col]: val}).eq('id', m.id).then(({error}) => {
+    if(!error) return;
+    m[col] = before.val; rx[m.id] = before.rx; refresh(peerOf(m));
+    toast(/permission|column|schema/i.test(error.message) ? 'run supabase_edit.sql in Supabase first' : 'couldn\'t react: ' + error.message);
+  });
+  return next;
+}
+const emojiRe = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+function firstEmoji(str){
+  for(const {segment} of new Intl.Segmenter(undefined, {granularity:'grapheme'}).segment(str)) if(emojiRe.test(segment)) return segment;
+  return null;
+}
+function pickEmoji(cb, title){                   // opens the keyboard; the first emoji you tap is used
+  sheet((c, close) => {
+    c.append(el('h3','', title || 'pick an emoji'));
+    const f = el('label','field doodle'), i = el('input'); i.placeholder = 'open your keyboard\'s emoji tab'; f.append(i); c.append(f);
+    c.append(el('p','hint','Tap any emoji on your keyboard. It is used right away.'));
+    i.addEventListener('input', () => { const e = firstEmoji(i.value); if(e){ close(); cb(e); } else if(i.value) i.value = ''; });
+    setTimeout(() => i.focus(), 120);
+  });
+}
+function reactBar(m, close){
+  const bar = el('div','rxbar doodle'), mine = myReact(m);
+  reactCfg.quick.forEach(e => { const x = el('button', e===mine ? 'mine' : '', e); x.onclick = () => { close(); react(m, e); }; bar.append(x); });
+  const more = el('button','','＋'); more.setAttribute('aria-label','more reactions');
+  more.onclick = () => { close(); pickEmoji(e => react(m, e)); };
+  bar.append(more); return bar;
+}
+function reactChip(m){
+  const r = rx[m.id]; if(!r || !(r.s || r.r)) return null;
+  const es = [r.s, r.r].filter(Boolean), chip = el('div','rx doodle', es.length===2 && es[0]===es[1] ? es[0]+' 2' : es.join(' '));
+  chip.onclick = e => { e.stopPropagation(); showReactors(m); };
+  return chip;
+}
+function showReactors(m){
+  const r = rx[m.id] || {}, who = (profiles[peerOf(m)] || {}).username || 'them', mineE = myReact(m), theirE = m.sender===me ? r.r : r.s;
+  sheet((c, close) => {
+    c.append(el('h3','','reactions'));
+    const menu = el('div','menu');
+    if(mineE){ const x = el('button','doodle', mineE+'   you'); x.append(el('small','',' · tap to remove')); x.onclick = () => { close(); react(m, mineE); }; menu.append(x); }
+    if(theirE){ const x = el('button','doodle', theirE+'   '+who); x.onclick = close; menu.append(x); }
+    c.append(menu);
+  });
+}
+function popEmoji(id, e){ const row = rowOf(id), b = row && row.querySelector('.bubble'); if(!b) return; const s = el('div','pophrt', e); b.append(s); setTimeout(() => s.remove(), 900); }
+let tap = {id:null, t:0, timer:null};
+$('#msgs').addEventListener('click', async e => {   // double tap = react with your double-tap emoji
+  if(selMode || Date.now() - lastHold < 700) return;
+  const row = e.target.closest('.row[data-id]'); if(!row || e.target.closest('.rx,.qin,button')) return;
+  const m = msgs.get(row.dataset.id); if(!m || m.pending) return;
+  const now = Date.now();
+  if(tap.id === m.id && now - tap.t < 330){
+    clearTimeout(tap.timer); tap = {id:null, t:0, timer:null}; e.stopPropagation(); e.preventDefault();
+    const next = await react(m, reactCfg.dbl); if(next) popEmoji(m.id, next);
+    return;
+  }
+  tap = {id:m.id, t:now, timer:null};
+  const img = e.target.closest('.bubble:not(.sticker) img');       // a photo opens big only if no second tap follows
+  if(img){ e.stopPropagation(); e.preventDefault(); const src = img.src; tap.timer = setTimeout(() => viewImage(src), 340); }
+}, true);
+function openReactionSettings(){
+  sheet((c, close) => {
+    c.append(el('h3','','reactions'));
+    c.append(el('p','hint','Long-press a message to react. Tap an emoji to select it, then move it or change it to any emoji from your keyboard.'));
+    let idx = 0; const slots = el('div','slots'), tools = el('div','avbtns'), dbl = el('div','avrow');
+    const draw = () => {
+      slots.innerHTML = ''; reactCfg.quick.forEach((e,i) => { const b = el('button','slot'+(i===idx?' on':''), e); b.onclick = () => { idx = i; draw(); }; slots.append(b); });
+      const mv = d => { const j = idx + d, q = reactCfg.quick; if(j < 0 || j >= q.length) return; [q[idx], q[j]] = [q[j], q[idx]]; idx = j; saveReactCfg(); draw(); };
+      tools.innerHTML = '';
+      const L = el('button','btn doodle','move left'), R = el('button','btn doodle','move right'), C = el('button','btn doodle','change…');
+      L.onclick = () => mv(-1); R.onclick = () => mv(1);
+      C.onclick = () => pickEmoji(e => { reactCfg.quick[idx] = e; saveReactCfg(); draw(); }, 'replace this emoji');
+      tools.append(L, R, C);
+      dbl.innerHTML = ''; const d = el('button','slot on', reactCfg.dbl);
+      d.onclick = () => pickEmoji(e => { reactCfg.dbl = e; saveReactCfg(); draw(); }, 'double-tap emoji');
+      dbl.append(d, el('span','','double-tap a message<br>'.replace('<br>','')+' (tap to change)'));
+    };
+    c.append(slots, tools, el('div','sechd','double-tap reaction'), dbl);
+    const reset = el('button','btn doodle','reset'); reset.onclick = () => { reactCfg = {quick: DEFAULT_REACTS.quick.slice(), dbl: DEFAULT_REACTS.dbl}; saveReactCfg(); idx = 0; draw(); };
+    const done = el('button','btn blue doodle','done'); done.onclick = close;
+    const row = el('div','avbtns'); row.append(done, reset); c.append(row); draw();
+  });
+}
+
 function msgMenu(m, b){
+  if(selMode){ toggleSel(m.id); return; }
   const p = plain[m.id] || {};
   b.classList.add('picked');
   if(navigator.vibrate) navigator.vibrate(18);
   const s = sheet((c, close) => {
+    if(!m.pending) c.append(reactBar(m, close));
     const menu = el('div','menu');
-    const q = p.t==='text' ? p.text : p.t==='img' ? '📷 photo' : p.t==='voice' ? '🎤 voice note' : '🔒 message';
+    const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : '🔒 message';
     menu.append(el('div','quote', q));
     const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
     if(p.t==='text') item('copy', () => { navigator.clipboard.writeText(p.text).then(()=>toast('copied'), ()=>toast('couldn\'t copy')); });
+    if(p.t==='img' && p.sticker && blobUrls[m.id]) item('add to my stickers', () => saveSticker(m, p));
+    if(canEdit(m, p)) item('edit', () => startEdit(m));
+    item('select', () => enterSel(m.id));
     item('delete for me', () => hideForMe(m), 'danger');
     if(m.sender===me) item('delete for everyone', () => deleteForEveryone(m), 'danger');
     item('cancel', () => {});
@@ -529,18 +801,25 @@ function longPress(b, m){
   const cancel = () => { clearTimeout(t); t = null; };
   b.addEventListener('pointerdown', e => {
     fired = false; x0 = e.clientX; y0 = e.clientY;
-    cancel(); t = setTimeout(() => { fired = true; msgMenu(m, b); }, 480);
+    cancel(); t = setTimeout(() => { fired = true; lastHold = Date.now(); msgMenu(m, b); }, 480);
   });
   b.addEventListener('pointermove', e => { if(t && Math.hypot(e.clientX-x0, e.clientY-y0) > 10) cancel(); });
   ['pointerup','pointercancel','pointerleave'].forEach(ev => b.addEventListener(ev, cancel));
   b.addEventListener('click', e => { if(fired){ e.stopPropagation(); e.preventDefault(); fired = false; } }, true);
-  b.addEventListener('contextmenu', e => { e.preventDefault(); if(!fired){ cancel(); fired = true; msgMenu(m, b); } });
+  b.addEventListener('contextmenu', e => { e.preventDefault(); if(!fired){ cancel(); fired = true; lastHold = Date.now(); msgMenu(m, b); } });
 }
 
-function onReceipt(m){
-  const old = msgs.get(m.id); if(!old) return;
-  old.delivered_at = m.delivered_at; old.read_at = m.read_at;
-  refresh(m.recipient);
+async function onRowUpdate(n){          // read receipts AND edited messages
+  const old = msgs.get(n.id); if(!old) return;
+  old.delivered_at = n.delivered_at; old.read_at = n.read_at;
+  if(n.ciphertext && n.ciphertext !== old.ciphertext){
+    old.iv = n.iv; old.ciphertext = n.ciphertext; old.edited_at = n.edited_at;
+    delete plain[old.id]; await decryptMsg(old);
+  }
+  if(n.react_sender !== old.react_sender || n.react_recipient !== old.react_recipient){
+    old.react_sender = n.react_sender; old.react_recipient = n.react_recipient; await decryptReacts(old);
+  }
+  refresh(peerOf(old));
 }
 function refresh(peer){
   if(openPeer && openPeer===peer) renderChat(); else if(!openPeer) renderList();
@@ -564,15 +843,16 @@ function previewOf(m){
   const p = plain[m.id] || {};
   const mine = m.sender===me ? 'you: ' : '';
   if(p.t==='text') return mine + p.text;
-  if(p.t==='img') return mine + '📷 photo';
+  if(p.t==='img') return mine + (p.sticker ? '🏷️ sticker' : '📷 photo');
   if(p.t==='voice') return mine + '🎤 voice note';
   return '🔒 locked message';
 }
 function renderList(){
+  if(searchQ!==null) return renderSearch();
   const box = $('#chatList'); box.innerHTML='';
   const ts = threads();
   if(!ts.length){
-    box.innerHTML = `<div class="empty">no chats yet<br>tap <b style="color:var(--blue)">+</b> and type a friend's username<br><br>yours is <b style="color:var(--blue)"></b></div>`;
+    box.innerHTML = `<div class="empty">no chats yet<br>tap the <b style="color:var(--blue)">search</b> button and type a friend's username<br><br>yours is <b style="color:var(--blue)"></b></div>`;
     box.querySelector('.empty b:last-child').textContent = myProfile.username;
     return;
   }
@@ -588,10 +868,11 @@ function renderList(){
     box.append(row);
   }
 }
-function hue(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h} 70% 35%)`; }
+function hue(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h} 70% var(--avl))`; }
 
 /* ---------------- conversation ---------------- */
 function openChat(peer){
+  if(openPeer!==peer){ exitSel(); clearEdit(true); }
   if(replyTo && replyTo.peer!==peer) clearReply();
   openPeer = peer; addContact(peer);
   const p = profiles[peer];
@@ -615,7 +896,7 @@ function markRead(){
   if(ids.length) sb.from('messages').update({read_at:t}).in('id', ids).then(()=>{});
 }
 document.addEventListener('visibilitychange', markRead);
-$('#back').onclick = () => { clearReply(); openPeer=null; stopAudio(); show('list'); renderList(); };
+$('#back').onclick = () => { closeStickers(); closeAttach(); exitSel(); clearEdit(true); clearReply(); openPeer=null; stopAudio(); show('list'); renderList(); };
 
 const TAIL = `<svg class="tail" viewBox="0 0 50 50"><path class="f" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34 L 36 18 Z"/><path class="s" d="M20 8 C 18 24, 14 36, 6 44 C 20 42, 34 38, 46 34"/></svg>`;
 
@@ -630,7 +911,9 @@ function renderChat(forceBottom){
     const day = fmtDay(m.created_at);
     if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; }
     const row = el('div','row '+(m.sender===me?'out':'in')); row.dataset.id = m.id;
+    if(sel.has(m.id)) row.classList.add('sel');
     const bub = bubbleFor(m);
+    if(hasReact(m.id)) row.classList.add('hasrx');
     row.append(bub);
     if(!m.pending) swipeRow(row, bub, m);
     box.append(row);
@@ -646,10 +929,10 @@ function bubbleFor(m){
   const p = plain[m.id] || {t:'locked'};
   const b = el('div','bubble doodle'); b.title = fmtTime(m.created_at);
   if(m.pending) b.classList.add('pending');
-  if(p.t==='text'){ b.textContent = p.text; }
+  if(p.t==='text'){ b.textContent = p.text; if(m.edited_at) b.append(el('span','edited','edited')); }
   else if(p.t==='img'){
-    b.classList.add('media');
-    if(blobUrls[m.id]){ const img=el('img'); img.src=blobUrls[m.id]; img.onclick=()=>viewImage(blobUrls[m.id]); b.append(img); }
+    b.classList.add('media'); if(p.sticker) b.classList.add('sticker');
+    if(blobUrls[m.id]){ const img=el('img'); img.src=blobUrls[m.id]; if(!p.sticker) img.onclick=()=>viewImage(blobUrls[m.id]); b.append(img); }
     else{
       const ph = el('div','imgph','unlocking photo…'); ph.style.aspectRatio = `${p.w||4}/${p.h||3}`; b.append(ph);
       if(!m.pending) getMedia(m,p).then(()=>{ if(openPeer===peerOf(m)) renderChat(); }).catch(()=>ph.textContent='couldn\'t load photo');
@@ -659,6 +942,7 @@ function bubbleFor(m){
   else { b.classList.add('locked'); b.textContent='🔒 can\'t unlock this one (their key changed)'; }
   b.insertAdjacentHTML('beforeend', TAIL);
   if(p.re && p.re.q) b.prepend(quoteEl(p.re));
+  const chip = reactChip(m); if(chip) b.append(chip);
   if(!m.pending) longPress(b, m);
   return b;
 }
@@ -704,11 +988,12 @@ function viewImage(url){
 /* ---------------- reply (swipe right) ---------------- */
 let replyTo = null;      // {peer, id, q, s}
 function shortQuote(p){
-  const q = p.t==='text' ? p.text : p.t==='img' ? '📷 photo' : p.t==='voice' ? '🎤 voice note' : 'message';
+  const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : 'message';
   return q.length > 90 ? q.slice(0, 90)+'…' : q;
 }
 function whoName(id){ return id===me ? 'you' : (profiles[id] ? profiles[id].username : 'them'); }
 function setReply(m){
+  if(editing) clearEdit(true);
   const p = plain[m.id]; if(!p || p.t==='locked') return;
   replyTo = {peer: peerOf(m), id: m.id, q: shortQuote(p), s: m.sender};
   const t = $('#replyTxt'); t.innerHTML = '';
@@ -718,7 +1003,7 @@ function setReply(m){
   $('#text').focus();
 }
 function clearReply(){ replyTo = null; $('#replyBar').classList.add('hidden'); }
-$('#replyX').onclick = clearReply;
+$('#replyX').onclick = () => { if(editing) clearEdit(true); else clearReply(); };
 function quoteEl(re){
   const q = el('div','qin doodle');
   q.append(el('b','', whoName(re.s)+': '), document.createTextNode(re.q));
@@ -764,7 +1049,7 @@ function swipeRow(row, b, m){
   });
   const end = e => {
     if(e.pointerId!==id) return;
-    if(mode==='drag' && dx>=60) setReply(m);
+    if(mode==='drag' && dx>=60 && !selMode) setReply(m);
     reset();
   };
   row.addEventListener('pointerup', end);
@@ -806,6 +1091,7 @@ ta.addEventListener('input', syncButtons);
 ta.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches){ e.preventDefault(); $('#send').click(); } });
 $('#send').onclick = () => {
   const text = ta.value.trim(); if(!text || !openPeer) return;
+  if(editing){ commitEdit(text); return; }
   ta.value=''; syncButtons();
   sendPayload(openPeer, {t:'text', text});
 };
@@ -828,10 +1114,197 @@ async function sendPickedImage(e){
     sendPayload(openPeer, {t:'img', mime:'image/jpeg', w, h, _upload: await blob.arrayBuffer()}, URL.createObjectURL(blob));
   }catch{ toast('couldn\'t read that image'); }
 }
-$('#attach').onclick = () => $('#fileIn').click();
-$('#cam').onclick = () => $('#camIn').click();
 $('#fileIn').onchange = sendPickedImage;
 $('#camIn').onchange = sendPickedImage;
+
+/* ---------------- attach menu ---------------- */
+const closeAttach = () => $('#attachMenu').classList.add('hidden');
+$('#attach').onclick = e => { e.stopPropagation(); closeStickers(); $('#attachMenu').classList.toggle('hidden'); };
+$('#amPhoto').onclick = () => { closeAttach(); $('#fileIn').click(); };
+$('#amCam').onclick = () => { closeAttach(); $('#camIn').click(); };
+$('#amSticker').onclick = () => { closeAttach(); openStickers(); };
+document.addEventListener('click', e => { if(!e.target.closest('#attachMenu')) closeAttach(); });
+
+/* ---------------- stickers: packs kept on this phone (IndexedDB), sent like encrypted images ----------------
+   WhatsApp's own packs are private to WhatsApp, so packs are imported: from the WhatsApp Stickers folder
+   (pick the files), from .wastickers/.zip pack files, or made from pictures. */
+const SDB = {
+  db: null, _p: null,
+  open(){ return this._p || (this._p = new Promise((res, rej) => {
+    const r = indexedDB.open('dm_stickers', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('packs', {keyPath:'id'}); d.createObjectStore('stickers', {keyPath:'id'}).createIndex('pack','pack'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  })); },
+  async run(store, mode, fn){
+    const d = await this.open();
+    return new Promise((res, rej) => { const t = d.transaction(store, mode); const out = fn(t.objectStore(store));
+      t.oncomplete = () => res(out && 'result' in out ? out.result : out); t.onerror = t.onabort = () => rej(t.error); });
+  },
+  packs(){ return this.run('packs','readonly', s => s.getAll()); },
+  allStickers(){ return this.run('stickers','readonly', s => s.getAll()); },
+  stickers(pack){ return this.run('stickers','readonly', s => s.index('pack').getAll(pack)); },
+  getPack(id){ return this.run('packs','readonly', s => s.get(id)); },
+  put(store, v){ return this.run(store,'readwrite', s => s.put(v)); },
+  del(store, id){ return this.run(store,'readwrite', s => s.delete(id)); },
+  async delPack(id){
+    const list = await this.stickers(id), d = await this.open();
+    return new Promise((res, rej) => { const t = d.transaction(['packs','stickers'],'readwrite');
+      t.objectStore('packs').delete(id); list.forEach(x => t.objectStore('stickers').delete(x.id));
+      t.oncomplete = res; t.onerror = () => rej(t.error); });
+  }
+};
+const STK_MAX = 800*1024;
+async function normSticker(blob){            // keeps webp/png/gif as they are (animated stays animated); shrinks photos
+  const bmp = await createImageBitmap(blob);
+  if(/^image\/(webp|png|gif)$/.test(blob.type) && blob.size <= STK_MAX) return {blob, w:bmp.width, h:bmp.height};
+  const k = Math.min(1, 512/Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  let out = await new Promise(r => c.toBlob(r, 'image/webp', 0.9));
+  if(!out || out.type !== 'image/webp') out = await new Promise(r => c.toBlob(r, 'image/png'));
+  return {blob: out, w: c.width, h: c.height};
+}
+async function createPack(title, author, blobs, tray){
+  const items = [];
+  for(const b of blobs.slice(0, 60)){ try{ items.push(await normSticker(b)); }catch{} }
+  if(!items.length) return {count:0};
+  const id = 'p-'+crypto.randomUUID(); let trayBlob = items[0].blob;
+  if(tray){ try{ trayBlob = (await normSticker(tray)).blob; }catch{} }
+  const d = await SDB.open();
+  await new Promise((res, rej) => { const t = d.transaction(['packs','stickers'],'readwrite');
+    t.objectStore('packs').put({id, title:(title||'stickers').slice(0,40), author:(author||'').slice(0,40), tray:trayBlob, order:Date.now()});
+    items.forEach((it,i) => t.objectStore('stickers').put({id:'s-'+crypto.randomUUID(), pack:id, blob:it.blob, w:it.w, h:it.h, order:i}));
+    t.oncomplete = res; t.onerror = () => rej(t.error); });
+  return {id, count:items.length};
+}
+async function unzip(buf){                    // small zip reader (stored + deflate) for .wastickers / .zip packs
+  const dv = new DataView(buf), u8 = new Uint8Array(buf); let e = buf.byteLength - 22;
+  while(e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if(e < 0) throw new Error('that is not a pack file');
+  const n = dv.getUint16(e+10, true); let p = dv.getUint32(e+16, true); const out = [];
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p+10, true), csize = dv.getUint32(p+20, true), nl = dv.getUint16(p+28, true),
+          xl = dv.getUint16(p+30, true), cl = dv.getUint16(p+32, true), off = dv.getUint32(p+42, true);
+    const name = new TextDecoder().decode(u8.subarray(p+46, p+46+nl)); p += 46 + nl + xl + cl;
+    if(name.endsWith('/')) continue;
+    const start = off + 30 + dv.getUint16(off+26, true) + dv.getUint16(off+28, true), raw = u8.subarray(start, start+csize);
+    if(method === 0) out.push({name, data: raw});
+    else if(method === 8) out.push({name, data: new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())});
+  }
+  return out;
+}
+async function importPackFile(file){
+  const files = await unzip(await file.arrayBuffer()), base = n => n.split('/').pop();
+  const text = n => { const f = files.find(x => base(x.name).toLowerCase() === n); return f ? new TextDecoder().decode(f.data).trim() : ''; };
+  const mime = n => /\.webp$/i.test(n) ? 'image/webp' : /\.png$/i.test(n) ? 'image/png' : /\.gif$/i.test(n) ? 'image/gif' : 'image/jpeg';
+  const imgs = files.filter(x => /\.(webp|png|gif|jpe?g)$/i.test(x.name));
+  const trayF = imgs.find(x => /^tray/i.test(base(x.name)));
+  const blobs = imgs.filter(x => x !== trayF).sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true})).map(x => new Blob([x.data], {type:mime(x.name)}));
+  return createPack(text('title.txt') || file.name.replace(/\.[^.]+$/, ''), text('author.txt'), blobs, trayF && new Blob([trayF.data], {type:mime(trayF.name)}));
+}
+
+let stkTab = 'recent', stkUrls = [], stkName = '';
+const stkOpen = () => !$('#stkPanel').classList.contains('hidden');
+function openStickers(){
+  ta.blur(); $('#stkPanel').classList.remove('hidden'); $('#chat').classList.add('stk-open'); renderStickers();
+  requestAnimationFrame(() => { const m = $('#msgs'); m.scrollTop = m.scrollHeight; });
+}
+function closeStickers(){
+  $('#stkPanel').classList.add('hidden'); $('#chat').classList.remove('stk-open');
+  stkUrls.forEach(u => URL.revokeObjectURL(u)); stkUrls = [];
+}
+ta.addEventListener('focus', closeStickers);
+function holdTap(btn, onTap, onHold){
+  let t = null, fired = false;
+  btn.addEventListener('pointerdown', () => { fired = false; t = setTimeout(() => { fired = true; onHold(); }, 520); });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => btn.addEventListener(ev, () => clearTimeout(t)));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('click', () => { if(!fired) onTap(); });
+}
+async function renderStickers(){
+  stkUrls.forEach(u => URL.revokeObjectURL(u)); stkUrls = [];
+  const tabs = $('#stkTabs'), grid = $('#stkGrid'), head = $('#stkHead');
+  const packs = (await SDB.packs()).sort((a,b) => a.order - b.order);
+  if(stkTab !== 'recent' && !packs.some(x => x.id === stkTab)) stkTab = 'recent';
+  tabs.innerHTML = '';
+  const tab = (id, content, label) => {
+    const b = el('button','stk-tab'+(stkTab===id?' on':'')); b.setAttribute('aria-label', label);
+    if(typeof content === 'string') b.textContent = content; else b.append(content);
+    b.onclick = () => { stkTab = id; renderStickers(); }; tabs.append(b);
+  };
+  tab('recent', '🕘', 'recent');
+  packs.forEach(pk => { const i = el('img'), u = URL.createObjectURL(pk.tray); stkUrls.push(u); i.src = u; tab(pk.id, i, pk.title); });
+  const plus = el('button','stk-tab','＋'); plus.setAttribute('aria-label','add stickers'); plus.onclick = openAddStickers; tabs.append(plus);
+  let list = [], title = '';
+  if(stkTab === 'recent'){
+    const by = new Map((await SDB.allStickers()).map(x => [x.id, x]));
+    list = (LS.get('dm_stk_recent') || []).map(i => by.get(i)).filter(Boolean); title = 'recently used';
+  } else {
+    const pk = packs.find(x => x.id === stkTab);
+    list = (await SDB.stickers(pk.id)).sort((a,b) => a.order - b.order); title = pk.title + (pk.author ? ' · '+pk.author : '');
+  }
+  head.innerHTML = ''; head.append(el('span','',title));
+  if(stkTab !== 'recent'){ const d = el('button','','delete pack'); d.style.color = 'var(--red)'; d.onclick = () => confirmDeletePack(stkTab, title); head.append(d); }
+  grid.innerHTML = '';
+  if(!list.length) grid.append(el('div','stk-empty', stkTab==='recent' ? (packs.length ? 'stickers you send show up here' : 'no stickers yet. tap ＋ to add a pack') : 'this pack is empty'));
+  list.forEach(st => {
+    const b = el('button'), i = el('img'), u = URL.createObjectURL(st.blob); stkUrls.push(u); i.src = u; b.append(i);
+    holdTap(b, () => sendSticker(st), () => sheet((c, close) => {
+      c.append(el('h3','','sticker'));
+      const menu = el('div','menu'), x = el('button','doodle danger','remove from my stickers');
+      x.onclick = async () => { close(); await SDB.del('stickers', st.id); renderStickers(); };
+      const no = el('button','doodle','cancel'); no.onclick = close; menu.append(x, no); c.append(menu);
+    }));
+    grid.append(b);
+  });
+}
+function confirmDeletePack(id, title){
+  sheet((c, close) => {
+    c.append(el('h3','',`delete "${title.split(' · ')[0]}"?`)); c.append(el('p','hint','The stickers are removed from this phone only. Messages you already sent stay as they are.'));
+    const menu = el('div','menu'), yes = el('button','doodle danger','delete pack');
+    yes.onclick = async () => { close(); await SDB.delPack(id); stkTab = 'recent'; renderStickers(); };
+    const no = el('button','doodle','cancel'); no.onclick = close; menu.append(yes, no); c.append(menu);
+  });
+}
+function openAddStickers(){
+  sheet((c, close) => {
+    c.append(el('h3','','add stickers'));
+    const name = el('label','field doodle'), inp = el('input'); inp.placeholder = 'pack name'; inp.maxLength = 40; name.append(inp); c.append(name);
+    const menu = el('div','menu');
+    const btn = (label, fn) => { const b = el('button','doodle',label); b.onclick = fn; menu.append(b); };
+    btn('from the WhatsApp stickers folder', () => { stkName = inp.value.trim() || 'WhatsApp stickers'; $('#stkFiles').click(); });
+    btn('from my pictures', () => { stkName = inp.value.trim() || 'my stickers'; $('#stkFiles').click(); });
+    btn('import a pack file (.wastickers / .zip)', () => $('#stkPack').click());
+    c.append(menu);
+    c.append(el('p','hint','WhatsApp keeps its own packs private, so no other app can read them directly. In the picker, open Files › Android › media › com.whatsapp › WhatsApp › Media › WhatsApp Stickers and select the ones you want. A pack shared as a .wastickers file from a sticker app keeps its name and tray icon.'));
+  });
+}
+async function finishImport(fn){
+  toast('adding stickers…');
+  try{
+    const r = await fn(); if(!r.count) throw new Error('no usable pictures found');
+    stkTab = r.id; toast(`added ${r.count} sticker${r.count>1?'s':''}`);
+    document.querySelectorAll('#sheetHost .sheet').forEach(x => x.remove());
+    if(openPeer){ if(stkOpen()) renderStickers(); else openStickers(); }
+  }catch(err){ toast('couldn\'t add: '+(err.message||err)); }
+}
+$('#stkFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if(fs.length) finishImport(() => createPack(stkName, '', fs)); };
+$('#stkPack').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) finishImport(() => importPackFile(f)); };
+async function sendSticker(st){
+  if(!openPeer) return;
+  LS.set('dm_stk_recent', [st.id, ...(LS.get('dm_stk_recent') || []).filter(x => x !== st.id)].slice(0, 30));
+  sendPayload(openPeer, {t:'img', mime: st.blob.type || 'image/webp', w: st.w, h: st.h, sticker: true, _upload: await st.blob.arrayBuffer()}, URL.createObjectURL(st.blob));
+}
+async function saveSticker(m, p){             // "add to my stickers" from the chat
+  try{
+    const blob = await (await fetch(blobUrls[m.id])).blob(), n = await normSticker(blob);
+    if(!await SDB.getPack('saved')) await SDB.put('packs', {id:'saved', title:'saved', author:'', tray:n.blob, order:0});
+    await SDB.put('stickers', {id:'s-'+crypto.randomUUID(), pack:'saved', blob:n.blob, w:n.w, h:n.h, order:Date.now()});
+    toast('added to your saved stickers'); if(stkOpen()) renderStickers();
+  }catch(e){ toast('couldn\'t save that sticker'); }
+}
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
 function avatarEl(p, size){
   const a = el('div','avatar doodle '+(size||''));
@@ -860,7 +1333,7 @@ $('#avIn').onchange = onAvatarFile; $('#avCam').onchange = onAvatarFile;
 let rec=null, recChunks=[], recStart=0, recTimer=null, recCancelled=false;
 function recUI(on){
   $('#recBar').classList.toggle('hidden',!on); $('#recCancel').classList.toggle('hidden',!on);
-  $('#textBox').classList.toggle('hidden',on); $('#attach').classList.toggle('hidden',on); $('#cam').classList.toggle('hidden',on);
+  $('#textBox').classList.toggle('hidden',on); $('#attach').classList.toggle('hidden',on);
   $('#mic').style.color = on ? 'var(--blue)' : '';
   $('#mic').innerHTML = on ? '<svg class="ico" viewBox="0 0 30 30"><path d="M4 15 L26 5 L19 26 L15 17 Z M15 17 L26 5"/></svg>'
     : '<svg class="ico" viewBox="0 0 30 30"><rect x="11" y="4" width="8" height="14" rx="4"/><path d="M7 14a8 8 0 0 0 16 0M15 22v4"/></svg>';
@@ -888,6 +1361,76 @@ $('#mic').onclick = async () => {
 };
 $('#recCancel').onclick = () => { if(rec){ recCancelled=true; rec.stop(); } };
 
+
+const SWATCHES = ['#141414','#ffffff','#8a8a8a','#d12a1f','#e8590c','#f5b301','#1b9c6b','#00b5c8','#1f1fd1','#7c4dff','#e0268f','#ff2bd6','#00f0ff','#35ff6b','#fff4e6','#0b0614'];
+function colourPicker(init, onInput){
+  const w = el('div','cp'); let [H,S,L] = hexToHsl(init);
+  const dots = el('div','cpsw'), hex = el('input','hex'); hex.maxLength = 7; hex.autocapitalize = 'off';
+  const mk = (min,max,val,bg) => { const i = el('input'); i.type='range'; i.min=min; i.max=max; i.value=val; if(bg) i.style.background = bg; return i; };
+  const hs = mk(0,360,H,'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)'), ss = mk(0,100,S), ls = mk(0,100,L);
+  const push = () => { const c = hslToHex(H,S,L); hex.value = c; onInput(c); };
+  const load = c => { [H,S,L] = hexToHsl(c); hs.value = H; ss.value = S; ls.value = L; hex.value = c; onInput(c); };
+  SWATCHES.forEach(c => { const b = el('button','cpdot'); b.style.background = c; b.onclick = () => load(c); dots.append(b); });
+  hs.oninput = () => { H = +hs.value; push(); }; ss.oninput = () => { S = +ss.value; push(); }; ls.oninput = () => { L = +ls.value; push(); };
+  hex.value = init;
+  hex.oninput = () => { if(/^#[0-9a-fA-F]{6}$/.test(hex.value)) load(hex.value.toLowerCase()); };
+  w.append(dots, hs, ss, ls, hex); return w;
+}
+function openThemes(){
+  sheet((c, close) => {
+    c.append(el('h3','','themes & colours'));
+    // live preview built from the real bubble classes
+    const pv = el('div','prevbox'); pv.style.background = 'var(--bg)';
+    const mkRow = (cls, txt) => { const r = el('div','row '+cls), b = el('div','bubble doodle', txt); b.insertAdjacentHTML('beforeend', TAIL); r.append(b); return r; };
+    pv.append(mkRow('in','hey, what\'s up? 😄'), mkRow('out','doodling :)'));
+    c.append(pv);
+    const sc = el('div','tscroll'); c.append(sc);
+    const tiles = el('div','tiles'); sc.append(tiles);
+    const open = {k:null, node:null};
+    const paintTiles = () => {
+      tiles.innerHTML = '';
+      for(const [id,t] of Object.entries(THEMES)){
+        const b = el('button','tile'+(theme.preset===id && !Object.keys(theme.o).length ? ' on' : ''));
+        const sw = el('div','sw'); sw.style.background = t.bg;
+        const i1 = el('i'); i1.style.cssText = `left:8%;top:14%;background:${t.inFill};border-color:${t.inInk}`;
+        const i2 = el('i'); i2.style.cssText = `right:8%;bottom:14%;background:${t.outFill};border-color:${t.out}`;
+        sw.append(i1, i2); b.append(sw, el('span','',t.label));
+        b.onclick = () => { pickPreset(id); paintTiles(); paintRows(); };
+        tiles.append(b);
+      }
+    };
+    sc.append(el('div','sechd','colours'));
+    const rowsBox = el('div',''); sc.append(rowsBox);
+    const paintRows = () => {
+      rowsBox.innerHTML = ''; open.k = null;
+      for(const [k, label] of COLOUR_ROWS){
+        const r = el('button','crow'); r.append(el('span','',label));
+        const dot = el('span','sw2'); dot.style.background = eff(k); r.append(dot);
+        const slot = el('div',''); 
+        r.onclick = () => {
+          if(open.k === k){ slot.innerHTML=''; open.k = null; return; }
+          rowsBox.querySelectorAll('.cp').forEach(x => x.remove());
+          open.k = k;
+          slot.append(colourPicker(eff(k), v => { setToken(k, v); dot.style.background = v; paintTiles(); }));
+        };
+        rowsBox.append(r, slot);
+      }
+    };
+    const seg = (title, items, cur, set) => {
+      sc.append(el('div','sechd',title)); const w = el('div','seg'); sc.append(w);
+      const draw = () => { w.innerHTML=''; items.forEach(([v,l]) => { const b = el('button','btn doodle'+(cur()===v?' on':''), l); b.onclick = () => { set(v); draw(); }; w.append(b); }); };
+      draw();
+    };
+    seg('chat wallpaper', [['none','plain'],['dots','dots'],['grid','grid'],['lines','lines']], () => theme.pattern, v => { theme.pattern = v; applyTheme(); saveTheme(); });
+    seg('message size', [[0.88,'small'],[1,'normal'],[1.15,'big'],[1.3,'huge']], () => theme.fs, v => { theme.fs = v; applyTheme(); saveTheme(); });
+    paintTiles(); paintRows();
+    const row = el('div','avbtns');
+    const reset = el('button','btn doodle','reset colours'); reset.onclick = () => { pickPreset('paper'); theme.pattern='none'; theme.fs=1; applyTheme(); saveTheme(); close(); openThemes(); };
+    const done = el('button','btn blue doodle','done'); done.onclick = () => { saveTheme(); close(); };
+    row.append(done, reset); c.append(row);
+  });
+}
+
 /* ---------------- sheets ---------------- */
 function sheet(build){
   const s = el('div','sheet'); const c = el('div','card doodle'); s.append(c);
@@ -896,21 +1439,157 @@ function sheet(build){
   $('#sheetHost').append(s);
   return s;
 }
-$('#newChat').onclick = () => sheet((c, close) => {
-  c.append(el('h3','','new chat'));
-  const f = el('label','field doodle'); const i = el('input'); i.placeholder="friend's username"; i.autocapitalize='off'; f.append(i);
-  const err = el('div','err'); const go = el('button','btn blue doodle','start chatting');
-  const mine = el('div','hint'); mine.textContent = `your username: ${myProfile.username}`;
-  c.append(f, err, go, mine);
-  setTimeout(()=>i.focus(), 50);
-  const run = async () => {
-    const name = i.value.trim().toLowerCase(); if(!name) return;
-    if(name===myProfile.username){ err.textContent='that\'s you :)'; return; }
-    const {data} = await sb.from('profiles').select('*').eq('username', name).maybeSingle();
-    if(!data){ err.textContent='nobody with that name yet'; return; }
-    profiles[data.id]=data; close(); openChat(data.id);
+/* ---------------- edit a message (own text, within 15 min) ---------------- */
+const EDIT_MS = 15*60*1000;
+let editing = null;
+const canEdit = (m, p) => m.sender===me && !m.pending && p && p.t==='text' && Date.now() - new Date(m.created_at).getTime() < EDIT_MS;
+function startEdit(m){
+  const p = plain[m.id];
+  if(!canEdit(m, p)){ toast('too late to edit this one'); return; }
+  clearReply(); editing = {id: m.id};
+  const t = $('#replyTxt'); t.innerHTML = '';
+  t.append(el('small','','editing message'), document.createTextNode(shortQuote(p)));
+  $('#replyBar').classList.remove('hidden');
+  ta.value = p.text; syncButtons(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function clearEdit(wipe){
+  if(!editing) return;
+  editing = null; $('#replyBar').classList.add('hidden');
+  if(wipe){ ta.value=''; syncButtons(); }
+}
+async function commitEdit(text){
+  const m = msgs.get(editing.id), old = plain[editing.id];
+  if(!m || !old || text === old.text){ clearEdit(true); return; }
+  if(!canEdit(m, old)){ toast('too late to edit (15 min)'); clearEdit(true); return; }
+  try{
+    const payload = {...old, text};
+    const {iv, ct} = await seal(peerOf(m), enc.encode(JSON.stringify(payload)));
+    const {data, error} = await sb.from('messages').update({iv, ciphertext: b64(ct)}).eq('id', m.id).eq('sender', me).select().single();
+    if(error) throw error;
+    m.iv = data.iv; m.ciphertext = data.ciphertext; m.edited_at = data.edited_at || nowIso();
+    plain[m.id] = payload;
+    clearEdit(true); refresh(peerOf(m));
+  }catch(e){
+    const msg = e.message || String(e);
+    toast(/window/i.test(msg) ? 'too late to edit (15 min)'
+        : /permission|edited_at|column|schema/i.test(msg) ? 'run supabase_edit.sql in Supabase first'
+        : 'couldn\'t edit: '+msg);
+  }
+}
+
+/* ---------------- select several messages ---------------- */
+const sel = new Set(); let selMode = false;
+const rowOf = id => document.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+function paintSel(){
+  $('#chat').classList.toggle('selecting', selMode);
+  $('#chatTop').classList.toggle('hidden', selMode); $('#selTop').classList.toggle('hidden', !selMode);
+  $('#selCount').textContent = sel.size + ' selected';
+  $('#selCopy').classList.toggle('hidden', ![...sel].some(id => (plain[id]||{}).t==='text'));
+}
+function enterSel(id){ selMode = true; sel.clear(); sel.add(id); const r = rowOf(id); if(r) r.classList.add('sel'); paintSel(); }
+function toggleSel(id){
+  const r = rowOf(id);
+  if(sel.has(id)){ sel.delete(id); if(r) r.classList.remove('sel'); } else { sel.add(id); if(r) r.classList.add('sel'); }
+  if(!sel.size) exitSel(); else paintSel();
+}
+function exitSel(){
+  if(!selMode) return;
+  selMode = false; sel.clear();
+  document.querySelectorAll('.row.sel').forEach(r => r.classList.remove('sel')); paintSel();
+}
+$('#msgs').addEventListener('click', e => {      // capture: in select mode a tap only toggles
+  if(!selMode) return;
+  const r = e.target.closest('.row[data-id]'); if(!r) return;
+  e.stopPropagation(); e.preventDefault(); toggleSel(r.dataset.id);
+}, true);
+$('#selX').onclick = exitSel;
+$('#selCopy').onclick = () => {
+  const txt = [...msgs.values()].filter(m => sel.has(m.id) && (plain[m.id]||{}).t==='text')
+    .sort((a,b) => a.created_at.localeCompare(b.created_at)).map(m => plain[m.id].text).join('\n');
+  navigator.clipboard.writeText(txt).then(()=>toast('copied'), ()=>toast('couldn\'t copy')); exitSel();
+};
+async function deleteMany(ms){
+  const {error} = await sb.from('messages').delete().in('id', ms.map(m=>m.id)).eq('sender', me);
+  if(error){ toast('couldn\'t delete: '+error.message); return; }
+  const paths = ms.map(m => (plain[m.id]||{}).path).filter(Boolean);
+  if(paths.length) sb.storage.from('media').remove(paths).then(()=>{});
+  ms.forEach(m => dropMsg(m.id));
+}
+$('#selDel').onclick = () => {
+  const ms = [...sel].map(id => msgs.get(id)).filter(Boolean); if(!ms.length) return;
+  const allMine = ms.every(m => m.sender===me && !m.pending);
+  sheet((c, close) => {
+    c.append(el('h3','', `delete ${ms.length} message${ms.length>1?'s':''}?`));
+    const menu = el('div','menu');
+    const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
+    item('delete for me', () => { const l = ms.slice(); exitSel(); l.forEach(m => hideForMe(m)); }, 'danger');
+    if(allMine) item('delete for everyone', () => { const l = ms.slice(); exitSel(); deleteMany(l); }, 'danger');
+    item('cancel', () => {});
+    c.append(menu);
+  });
+};
+
+/* ---------------- search: my chats, messages, and everybody else ---------------- */
+let searchQ = null, searchPeople = [], searchTok = 0, searchTimer = null;
+function openSearch(){
+  searchQ = ''; searchPeople = [];
+  $('#listTop').classList.add('hidden'); $('#searchTop').classList.remove('hidden'); $('#newChat').classList.add('hidden');
+  $('#searchIn').value = ''; renderList(); setTimeout(() => $('#searchIn').focus(), 60);
+}
+function closeSearch(){
+  if(searchQ===null) return;
+  searchQ = null; clearTimeout(searchTimer); searchTok++;
+  $('#searchTop').classList.add('hidden'); $('#listTop').classList.remove('hidden'); $('#newChat').classList.remove('hidden');
+  $('#searchIn').blur(); renderList();
+}
+function snippet(text, q){
+  const i = text.toLowerCase().indexOf(q);
+  return (i > 24 ? '…' : '') + text.slice(Math.max(0, i-24), i+70) + (text.length > i+70 ? '…' : '');
+}
+function jumpTo(id){
+  requestAnimationFrame(() => { const r = rowOf(id); if(!r) return; r.scrollIntoView({block:'center'}); r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); });
+}
+function renderSearch(){
+  const box = $('#chatList'); box.innerHTML = ''; const q = searchQ;
+  const sec = t => box.append(el('div','searchsec', t));
+  const row = (p, sub, fn) => {
+    const r = el('button','chatrow'), mid = el('div','mid');
+    mid.append(el('div','who', p.username), el('div','prev', sub)); r.append(avatarEl(p), mid); r.onclick = fn; box.append(r);
   };
-  go.onclick = run; i.onkeydown = e => { if(e.key==='Enter') run(); };
+  const ts = threads().filter(t => !q || profiles[t.peer].username.includes(q));
+  if(ts.length){ sec(q ? 'chats' : 'recent chats'); ts.forEach(t => row(profiles[t.peer], previewOf(t.last), () => { closeSearch(); openChat(t.peer); })); }
+  let hits = [], fresh = [];
+  if(q){
+    const all = [...msgs.values()].sort((a,b) => b.created_at.localeCompare(a.created_at));
+    for(const m of all){
+      const p = plain[m.id];
+      if(p && p.t==='text' && profiles[peerOf(m)] && p.text.toLowerCase().includes(q)){ hits.push(m); if(hits.length >= 20) break; }
+    }
+    if(hits.length){ sec('messages'); hits.forEach(m => row(profiles[peerOf(m)], snippet(plain[m.id].text, q), () => { closeSearch(); openChat(peerOf(m)); jumpTo(m.id); })); }
+    const known = new Set(contacts().concat(ts.map(t => t.peer)));
+    fresh = searchPeople.filter(p => !known.has(p.id));
+    if(fresh.length){ sec('people'); fresh.forEach(p => row(p, 'tap to start chatting', () => { closeSearch(); openChat(p.id); })); }
+  }
+  if(!ts.length && !hits.length && !fresh.length) box.append(el('div','empty', q ? `nothing found for "${q}"` : 'type a username to find people'));
+}
+$('#newChat').onclick = openSearch; $('#searchBack').onclick = closeSearch;
+$('#searchIn').addEventListener('input', () => {
+  searchQ = $('#searchIn').value.trim().toLowerCase();
+  renderList();
+  clearTimeout(searchTimer); const tok = ++searchTok;
+  const q = searchQ.replace(/[^a-z0-9_]/g, '').replace(/_/g, '\\_');
+  if(!q){ searchPeople = []; return; }
+  searchTimer = setTimeout(async () => {
+    const {data} = await sb.from('profiles').select('*').ilike('username', q+'%').neq('id', me).order('username').limit(20);
+    if(tok !== searchTok || searchQ === null) return;
+    searchPeople = data || []; searchPeople.forEach(p => { profiles[p.id] = p; });
+    renderList();
+  }, 250);
+});
+$('#searchIn').addEventListener('keydown', e => {
+  if(e.key !== 'Enter') return;
+  const hit = searchPeople.find(p => p.username === searchQ) || Object.values(profiles).find(p => p.id!==me && p.username === searchQ);
+  if(hit){ closeSearch(); openChat(hit.id); }
 });
 
 async function showSafety(){
@@ -946,8 +1625,11 @@ $('#openSettings').onclick = () => sheet((c, close) => {
     if(myProfile.avatar){ const rm = el('button','btn doodle','remove'); rm.style.color='var(--red)'; rm.onclick = async () => { if(await saveAvatar(null)) draw(); }; btns.append(rm); }
   };
   afterAvatar = draw; draw(); c.append(row, btns);
+  const th = el('button','toggle'); th.innerHTML = '<span>themes &amp; colours</span><span style="color:var(--blue)">open ›</span>'; th.onclick = openThemes; c.append(th);
+  const rb = el('button','toggle'); rb.innerHTML = '<span>reactions</span><span style="color:var(--blue)">open ›</span>'; rb.onclick = openReactionSettings; c.append(rb);
   const t = el('button','toggle'); const lab = () => t.innerHTML = `<span>wiggly lines</span><span style="color:var(--blue)">${boil?'on':'off'}</span>`; lab();
   t.onclick = () => { setBoil(!boil); lab(); }; c.append(t);
+  c.append(el('p','hint','Emoji art: OpenMoji.org (CC BY-SA 4.0).'));
   c.append(el('p','hint','Your secret key lives only in this browser. Clearing site data or logging out means old messages can\'t be opened again.'));
   const out = el('button','btn doodle','log out'); out.style.color='var(--red)';
   out.onclick = async () => {
@@ -966,6 +1648,11 @@ if(Native.on){
     if(viewer){ viewer.remove(); return; }
     const sheets = document.querySelectorAll('#sheetHost .sheet');
     if(sheets.length){ sheets[sheets.length-1].remove(); return; }
+    if(!$('#attachMenu').classList.contains('hidden')){ closeAttach(); return; }
+    if(stkOpen()){ closeStickers(); return; }
+    if(selMode){ exitSel(); return; }
+    if(editing){ clearEdit(true); return; }
+    if(searchQ!==null){ closeSearch(); return; }
     if(rec){ $('#recCancel').click(); return; }
     if(openPeer){ $('#back').click(); return; }
     App.exitApp();

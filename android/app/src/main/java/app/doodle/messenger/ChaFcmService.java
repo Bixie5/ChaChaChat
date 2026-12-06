@@ -102,7 +102,7 @@ public class ChaFcmService extends FirebaseMessagingService {
         JSONObject p = new JSONObject(json);
         String t = p.optString("t");
         if ("text".equals(t)) return p.optString("text");
-        if ("img".equals(t)) return "📷 photo";
+        if ("img".equals(t)) return p.optBoolean("sticker") ? "🏷️ sticker" : "📷 photo";
         if ("voice".equals(t)) return "🎤 voice note";
         return "new message";
     }
