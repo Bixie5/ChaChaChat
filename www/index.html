@@ -638,6 +638,22 @@ async function loadProfiles(ids){
   const {data} = await sb.from('profiles').select('*').in('id', need);
   (data||[]).forEach(p=>profiles[p.id]=p);
 }
+function profileChanged(){
+  if(myProfile && profiles[me]) myProfile = profiles[me];
+  try{ renderMeAv(); }catch{}
+  if(openPeer){ try{ paintPeer(); renderChat(false); }catch{} } else { try{ renderList(); }catch{} }
+}
+function onProfileChanged(n){
+  if(!n || !n.id || !profiles[n.id]) return;
+  profiles[n.id] = n; profileChanged();
+}
+async function refreshProfiles(){            // catch up on names / pictures changed while the app was closed
+  const ids = Object.keys(profiles).filter(i => i && !isGroup(i) && i !== me); if(!ids.length) return;
+  const {data} = await sb.from('profiles').select('*').in('id', ids);
+  let ch = false;
+  (data||[]).forEach(p => { const o = profiles[p.id]; if(!o || o.username !== p.username || o.avatar !== p.avatar){ profiles[p.id] = p; ch = true; } });
+  if(ch) profileChanged();
+}
 const contactsKey = () => 'dm_contacts_'+me;
 function contacts(){ return LS.get(contactsKey()) || []; }
 function addContact(id){ const c=contacts(); if(!c.includes(id)){ c.push(id); LS.set(contactsKey(), c); Native.backup(); } }
@@ -698,6 +714,7 @@ async function startApp(){
   await loadArchive(hid);
   await loadGroups();
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
+  setTimeout(refreshProfiles, 1500);
   await Promise.all([...msgs.values()].map(decryptMsg));
   // anything that reached us while offline is now "delivered"
   sb.from('messages').update({delivered_at: nowIso()}).eq('recipient', me).is('delivered_at', null).then(()=>{});
@@ -707,6 +724,7 @@ async function startApp(){
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${me}`}, p=>onRowUpdate(p.new))
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`recipient=eq.${me}`}, p=>onRowUpdate(p.new))
     .on('postgres_changes', {event:'DELETE', schema:'public', table:'messages'}, p=>{ if(p.old && p.old.id) dropMsg(p.old.id); })
+    .on('postgres_changes', {event:'UPDATE', schema:'public', table:'profiles'}, p=>onProfileChanged(p.new))
     .on('postgres_changes', {event:'*', schema:'public', table:'group_members'}, () => groupsChanged())
     .on('postgres_changes', {event:'*', schema:'public', table:'groups'}, () => groupsChanged())
     .on('postgres_changes', {event:'INSERT', schema:'public', table:'calls', filter:`callee=eq.${me}`}, p=>onCallRow(p.new))
@@ -2071,6 +2089,29 @@ function setBoil(on){
 }
 setBoil(boil);
 
+function renameSheet(){
+  sheet((c, close) => {
+    c.append(el('h3','','change my name'));
+    c.append(el('p','hint','Everyone sees your new name, and people find you by it. Your old name becomes free for others. Nicknames your friends gave you stay as they set them.'));
+    const f = el('label','field doodle'); const i = el('input'); i.maxLength = 20; i.value = myProfile.username; i.autocapitalize = 'off'; i.autocomplete = 'off'; f.append(i);
+    const err = el('div','hint',''); err.style.color = 'var(--red)';
+    const go = el('button','btn blue doodle','save');
+    go.onclick = async () => {
+      const name = i.value.trim().toLowerCase(); err.textContent = '';
+      if(!/^[a-z0-9_]{3,20}$/.test(name)){ err.textContent = '3–20 letters, numbers or _ only'; return; }
+      if(name === myProfile.username){ close(); return; }
+      go.disabled = true;
+      const {error} = await sb.from('profiles').update({username:name}).eq('id', me);
+      go.disabled = false;
+      if(error){ err.textContent = error.code === '23505' ? 'that name is taken, try another' : (/policy|permission|realtime/i.test(error.message) ? 'run supabase_rename.sql in Supabase first' : error.message); return; }
+      myProfile.username = name; profiles[me] = myProfile; Native.backup && Native.backup();
+      close(); toast('you are now ' + name); profileChanged();
+    };
+    c.append(f, err, go);
+    setTimeout(() => i.focus(), 50);
+  });
+}
+
 $('#openSettings').onclick = () => sheet((c, close) => {
   c.append(el('h3','','settings'));
   const row = el('div','avrow'); const who = el('div',''); who.innerHTML='you are<br><b style="color:var(--blue);font-size:26px"></b>'; who.querySelector('b').textContent=myProfile.username;
@@ -2084,6 +2125,7 @@ $('#openSettings').onclick = () => sheet((c, close) => {
     if(myProfile.avatar){ const rm = el('button','btn doodle','remove'); rm.style.color='var(--red)'; rm.onclick = async () => { if(await saveAvatar(null)) draw(); }; btns.append(rm); }
   };
   afterAvatar = draw; draw(); c.append(row, btns);
+  const nm = el('button','toggle'); nm.innerHTML = '<span>change my name</span><span style="color:var(--blue)">edit ›</span>'; nm.onclick = () => { close(); renameSheet(); }; c.append(nm);
   const th = el('button','toggle'); th.innerHTML = '<span>themes &amp; colours</span><span style="color:var(--blue)">open ›</span>'; th.onclick = openThemes; c.append(th);
   const rb = el('button','toggle'); rb.innerHTML = '<span>reactions</span><span style="color:var(--blue)">open ›</span>'; rb.onclick = openReactionSettings; c.append(rb);
   const t = el('button','toggle'); const lab = () => t.innerHTML = `<span>wiggly lines</span><span style="color:var(--blue)">${boil?'on':'off'}</span>`; lab();
@@ -2825,7 +2867,7 @@ if(Native.on){
     App.exitApp();
   });
   App.addListener('pause', () => Native.backup());
-  App.addListener('resume', () => { pushSync(); markRead(); });       // session tokens refresh in the background
+  App.addListener('resume', () => { pushSync(); markRead(); refreshProfiles(); });       // session tokens refresh in the background
   document.addEventListener('visibilitychange', () => { if(document.visibilityState==='hidden') Native.backup(); });
   window.addEventListener('online', () => Native.backup());
 }
