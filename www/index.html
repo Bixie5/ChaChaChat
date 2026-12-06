@@ -100,6 +100,12 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .avbtns{display:flex;flex-wrap:wrap;gap:10px}
 .avbtns .btn{font-size:19px;padding:6px 14px;align-self:auto}
 .chatrow .mid{flex:1;min-width:0}
+.chatrow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border-radius:16px}
+.chatrow.sel{background:color-mix(in srgb,var(--blue) 16%,transparent)}
+.chatrow .avatar .tick{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:var(--blue);color:var(--bg);display:grid;place-items:center;font-size:16px;z-index:3}
+.chatrow .who .mut{font-size:15px;color:var(--soft);margin-left:6px}
+.archrow{display:flex;align-items:center;gap:14px;padding:10px 4px 12px;width:100%;text-align:left;color:var(--soft2);font-size:20px}
+.archrow svg.ico{width:26px;height:26px;margin:0 14px 0 12px}
 .searchsec{font-size:17px;color:var(--soft);padding:14px 4px 2px}
 .row.sel{background:color-mix(in srgb,var(--blue) 16%,transparent);border-radius:14px}
 .bubble .edited{font-size:14px;color:var(--soft);margin-left:8px}
@@ -287,6 +293,27 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
       <svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>
     </button>
     <label class="field doodle" style="padding:8px 16px"><input id="searchIn" placeholder="search chats or people" autocomplete="off" autocapitalize="off" enterkeyhint="search"></label>
+  </div>
+  <div class="top hidden" id="listSelTop">
+    <button class="iconbtn" id="lsX" aria-label="cancel selection">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M8 8l14 14M22 8L8 22"/></svg>
+    </button>
+    <div class="name" id="lsCount"></div>
+    <button class="iconbtn" id="lsMute" aria-label="mute">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M8 20 V13 a7 7 0 0 1 14 0 V20 L24 23 H6 Z M12.5 26 h5 M4 4 L26 26"/></svg>
+    </button>
+    <button class="iconbtn" id="lsArch" aria-label="archive">
+      <svg class="ico" viewBox="0 0 30 30"><rect x="4" y="5" width="22" height="6" rx="2"/><path d="M6 11 V24 a2 2 0 0 0 2 2 H22 a2 2 0 0 0 2 -2 V11 M12 16 h6"/></svg>
+    </button>
+    <button class="iconbtn" id="lsMore" aria-label="more">
+      <svg class="ico" viewBox="0 0 30 30"><circle cx="15" cy="7" r="1.6"/><circle cx="15" cy="15" r="1.6"/><circle cx="15" cy="23" r="1.6"/></svg>
+    </button>
+  </div>
+  <div class="top hidden" id="archTop">
+    <button class="iconbtn" id="archBack" aria-label="back">
+      <svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>
+    </button>
+    <h1 style="font-size:32px">Archived</h1>
   </div>
   <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 6 Q 20 1 40 5 T 80 5 T 120 6 T 160 4 T 200 6 T 240 5 T 298 5"/></svg>
   <div class="scroll" id="chatList"></div>
@@ -630,7 +657,7 @@ async function startApp(){
     .or(`sender.eq.${me},recipient.eq.${me}`).order('created_at', {ascending:true}).limit(2000);
   if(error) toast(error.message);
   const hid = new Set(LS.get('dm_hidden_'+me) || []);
-  (data||[]).forEach(m=>{ if(!hid.has(m.id)) msgs.set(m.id, m); });
+  (data||[]).forEach(m=>{ if(!hid.has(m.id) && !isCleared(m)) msgs.set(m.id, m); });
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
   await Promise.all([...msgs.values()].map(decryptMsg));
   // anything that reached us while offline is now "delivered"
@@ -782,7 +809,7 @@ function reactChip(m){
   return chip;
 }
 function showReactors(m){
-  const r = rx[m.id] || {}, who = (profiles[peerOf(m)] || {}).username || 'them', mineE = myReact(m), theirE = m.sender===me ? r.r : r.s;
+  const r = rx[m.id] || {}, who = nameOf(peerOf(m)), mineE = myReact(m), theirE = m.sender===me ? r.r : r.s;
   sheet((c, close) => {
     c.append(el('h3','','reactions'));
     const menu = el('div','menu');
@@ -883,6 +910,16 @@ function refresh(peer){
   if(openPeer && openPeer===peer) renderChat(); else if(!openPeer) renderList();
 }
 
+/* ---------------- per-chat settings (only on this phone) ---------------- */
+const nicks = () => LS.get('dm_nick') || {};
+function nameOf(id){ const n = nicks()[id]; return n || (profiles[id] ? profiles[id].username : '…'); }
+const muted = () => new Set(LS.get('dm_muted') || []);
+const archived = () => new Set(LS.get('dm_arch') || []);
+const clearedAt = () => LS.get('dm_cleared_'+me) || {};
+function isCleared(m){ const c = clearedAt()[peerOf(m)]; return !!(c && m.created_at <= c); }
+function savePref(k, v){ LS.set(k, v); Native.backup(); }   // backup = also visible to the notification service
+let showArch = false;
+
 /* ---------------- chat list ---------------- */
 function threads(){
   const by = {};
@@ -908,28 +945,143 @@ function previewOf(m){
 function renderList(){
   if(searchQ!==null) return renderSearch();
   const box = $('#chatList'); box.innerHTML='';
-  const ts = threads();
-  if(!ts.length){
+  const arch = archived(), mu = muted();
+  const all = threads();
+  const ts = all.filter(t => showArch ? arch.has(t.peer) : !arch.has(t.peer));
+  $('#listTop').classList.toggle('hidden', showArch || lsMode); $('#archTop').classList.toggle('hidden', !showArch || lsMode);
+  $('#newChat').classList.toggle('hidden', showArch || lsMode);
+  if(!showArch){
+    const na = all.filter(t => arch.has(t.peer));
+    if(na.length){
+      const ar = el('button','archrow');
+      ar.innerHTML = '<svg class="ico" viewBox="0 0 30 30"><rect x="4" y="5" width="22" height="6" rx="2"/><path d="M6 11 V24 a2 2 0 0 0 2 2 H22 a2 2 0 0 0 2 -2 V11 M12 16 h6"/></svg>';
+      const un = na.reduce((n,t)=>n+t.unread, 0);
+      ar.append(document.createTextNode(`archived (${na.length})`+(un ? ` · ${un} new` : '')));
+      ar.onclick = () => { exitListSel(); showArch = true; renderList(); };
+      box.append(ar);
+    }
+  } else if(!ts.length){ box.append(el('div','empty','no archived chats')); return; }
+  if(!ts.length && !showArch){
     box.innerHTML = `<div class="empty">no chats yet<br>tap the <b style="color:var(--blue)">search</b> button and type a friend's username<br><br>yours is <b style="color:var(--blue)"></b></div>`;
     box.querySelector('.empty b:last-child').textContent = myProfile.username;
     return;
   }
   for(const t of ts){
     const p = profiles[t.peer];
-    const row = el('button','chatrow');
+    const row = el('button','chatrow'); row.dataset.peer = t.peer;
     const av = avatarEl(p);
-    const mid = el('div','mid'); mid.append(el('div','who',p.username), el('div','prev',previewOf(t.last)));
+    if(lsSel.has(t.peer)){ row.classList.add('sel'); av.append(el('span','tick','✓')); }
+    const who = el('div','who', nameOf(t.peer)); if(mu.has(t.peer)) who.append(el('span','mut','🔕'));
+    const mid = el('div','mid'); mid.append(who, el('div','prev',previewOf(t.last)));
     const meta = el('div','meta'); if(t.last) meta.append(el('div','',fmtDay(t.last.created_at)==='today'?fmtTime(t.last.created_at):fmtDay(t.last.created_at)));
     if(t.unread) meta.append(el('div','dot doodle', t.unread));
     row.append(av, mid, meta);
-    row.onclick = () => openChat(t.peer);
+    chatRowPress(row, t.peer);
     box.append(row);
   }
 }
 function hue(s){ let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return `hsl(${h} 70% var(--avl))`; }
 
+/* ---------------- chat list selection (long press) ---------------- */
+const lsSel = new Set(); let lsMode = false;
+function chatRowPress(row, peer){
+  let t = null, x0 = 0, y0 = 0, fired = false;
+  const cancel = () => { clearTimeout(t); t = null; };
+  row.addEventListener('pointerdown', e => { fired = false; x0 = e.clientX; y0 = e.clientY; cancel();
+    t = setTimeout(() => { fired = true; if(navigator.vibrate) navigator.vibrate(15); toggleListSel(peer); }, 450); });
+  row.addEventListener('pointermove', e => { if(t && Math.hypot(e.clientX-x0, e.clientY-y0) > 10) cancel(); });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev => row.addEventListener(ev, cancel));
+  row.addEventListener('contextmenu', e => { e.preventDefault(); if(!fired){ cancel(); fired = true; toggleListSel(peer); } });
+  row.addEventListener('click', e => {
+    if(fired){ fired = false; return; }
+    if(lsMode) toggleListSel(peer); else openChat(peer);
+  });
+}
+function toggleListSel(peer){
+  if(lsSel.has(peer)) lsSel.delete(peer); else lsSel.add(peer);
+  lsMode = lsSel.size > 0;
+  paintListSel(); renderList();
+}
+function exitListSel(){ lsSel.clear(); lsMode = false; paintListSel(); renderList(); }
+function paintListSel(){
+  $('#listSelTop').classList.toggle('hidden', !lsMode);
+  $('#lsCount').textContent = lsSel.size + ' selected';
+  const mu = muted(), allMuted = [...lsSel].every(p => mu.has(p));
+  $('#lsMute').setAttribute('aria-label', allMuted ? 'unmute' : 'mute');
+  $('#lsMute').innerHTML = allMuted
+    ? '<svg class="ico" viewBox="0 0 30 30"><path d="M8 20 V13 a7 7 0 0 1 14 0 V20 L24 23 H6 Z M12.5 26 h5"/></svg>'
+    : '<svg class="ico" viewBox="0 0 30 30"><path d="M8 20 V13 a7 7 0 0 1 14 0 V20 L24 23 H6 Z M12.5 26 h5 M4 4 L26 26"/></svg>';
+}
+$('#lsX').onclick = exitListSel;
+$('#archBack').onclick = () => { showArch = false; exitListSel(); };
+$('#lsMute').onclick = () => {
+  const mu = muted(), ids = [...lsSel], allMuted = ids.every(p => mu.has(p));
+  ids.forEach(p => allMuted ? mu.delete(p) : mu.add(p));
+  savePref('dm_muted', [...mu]);
+  toast(allMuted ? 'notifications on' : 'muted: no message notifications');
+  exitListSel();
+};
+$('#lsArch').onclick = () => {
+  const ar = archived(), ids = [...lsSel], inArch = showArch;
+  ids.forEach(p => inArch ? ar.delete(p) : ar.add(p));
+  savePref('dm_arch', [...ar]);
+  toast(inArch ? 'unarchived' : 'archived');
+  exitListSel();
+};
+function clearChats(ids){
+  const c = clearedAt(), now = nowIso();
+  ids.forEach(p => { c[p] = now; });
+  savePref('dm_cleared_'+me, c);
+  for(const m of [...msgs.values()]) if(ids.includes(peerOf(m))){ msgs.delete(m.id); delete plain[m.id]; }
+}
+function setNickname(peer){
+  sheet((c, close) => {
+    c.append(el('h3','','nickname'));
+    c.append(el('p','hint',`Only you see this name. Their username stays ${profiles[peer].username}.`));
+    const f = el('label','field doodle'); const i = el('input'); i.maxLength = 30; i.value = nicks()[peer] || ''; i.placeholder = profiles[peer].username; f.append(i);
+    const save = el('button','btn blue doodle','save');
+    const run = () => { const n = nicks(), v = i.value.trim(); if(v) n[peer] = v; else delete n[peer]; savePref('dm_nick', n); close(); exitListSel(); if(openPeer===peer) paintPeer(); };
+    save.onclick = run; i.onkeydown = e => { if(e.key==='Enter') run(); };
+    c.append(f, save);
+    if(nicks()[peer]){ const rm = el('button','btn doodle','remove nickname'); rm.onclick = () => { i.value=''; run(); }; c.append(rm); }
+    setTimeout(()=>i.focus(), 50);
+  });
+}
+$('#lsMore').onclick = () => {
+  const ids = [...lsSel];
+  sheet((c, close) => {
+    const menu = el('div','menu');
+    menu.append(el('div','quote', ids.length===1 ? nameOf(ids[0]) : ids.length+' chats'));
+    const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
+    if(ids.length===1) item(nicks()[ids[0]] ? 'change nickname' : 'add nickname', () => setNickname(ids[0]));
+    if(typeof newGroupFrom === 'function') item('make a group with '+(ids.length===1 ? 'them' : 'these'), () => newGroupFrom(ids));
+    item('clear chat', () => sheet((c2, close2) => {
+      c2.append(el('h3','','clear '+(ids.length===1 ? 'this chat' : ids.length+' chats')+'?'));
+      c2.append(el('p','hint','Messages disappear from this phone only. The other person still has them.'));
+      const ok = el('button','btn doodle','clear'); ok.style.color='var(--red)';
+      ok.onclick = () => { clearChats(ids); close2(); exitListSel(); toast('cleared'); };
+      c2.append(ok);
+    }), 'danger');
+    item('delete chat', () => sheet((c2, close2) => {
+      c2.append(el('h3','','delete '+(ids.length===1 ? 'this chat' : ids.length+' chats')+'?'));
+      c2.append(el('p','hint','Removes the chat and its messages from this phone. If they message you again, it comes back.'));
+      const ok = el('button','btn doodle','delete'); ok.style.color='var(--red)';
+      ok.onclick = () => {
+        clearChats(ids);
+        LS.set(contactsKey(), contacts().filter(p => !ids.includes(p)));
+        const ar = archived(); ids.forEach(p => ar.delete(p)); savePref('dm_arch', [...ar]);
+        close2(); exitListSel(); toast('deleted');
+      };
+      c2.append(ok);
+    }), 'danger');
+    item('cancel', () => {});
+    c.append(menu);
+  });
+};
+
 /* ---------------- conversation ---------------- */
 function openChat(peer){
+  if(lsMode) exitListSel();
   if(openPeer!==peer){ exitSel(); clearEdit(true); }
   if(replyTo && replyTo.peer!==peer) clearReply();
   openPeer = peer; addContact(peer);
@@ -945,7 +1097,7 @@ function openChat(peer){
 function paintPeer(){
   const p = profiles[openPeer]; if(!p) return;
   $('#peerAv').innerHTML=''; $('#peerAv').append(avatarEl(p,'sm'));
-  $('#peerName').innerHTML=''; $('#peerName').append(p.username, el('small','','🔒 end-to-end encrypted'));
+  $('#peerName').innerHTML=''; $('#peerName').append(nameOf(openPeer), el('small','','🔒 end-to-end encrypted'));
 }
 function markRead(){
   if(!openPeer || document.visibilityState!=='visible') return;
@@ -1049,7 +1201,7 @@ function shortQuote(p){
   const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : 'message';
   return q.length > 90 ? q.slice(0, 90)+'…' : q;
 }
-function whoName(id){ return id===me ? 'you' : (profiles[id] ? profiles[id].username : 'them'); }
+function whoName(id){ return id===me ? 'you' : (profiles[id] ? nameOf(id) : 'them'); }
 function setReply(m){
   if(editing) clearEdit(true);
   const p = plain[m.id]; if(!p || p.t==='locked') return;
@@ -1612,9 +1764,9 @@ function renderSearch(){
   const sec = t => box.append(el('div','searchsec', t));
   const row = (p, sub, fn) => {
     const r = el('button','chatrow'), mid = el('div','mid');
-    mid.append(el('div','who', p.username), el('div','prev', sub)); r.append(avatarEl(p), mid); r.onclick = fn; box.append(r);
+    mid.append(el('div','who', nameOf(p.id)), el('div','prev', sub)); r.append(avatarEl(p), mid); r.onclick = fn; box.append(r);
   };
-  const ts = threads().filter(t => !q || profiles[t.peer].username.includes(q));
+  const ts = threads().filter(t => !q || profiles[t.peer].username.includes(q) || nameOf(t.peer).toLowerCase().includes(q));
   if(ts.length){ sec(q ? 'chats' : 'recent chats'); ts.forEach(t => row(profiles[t.peer], previewOf(t.last), () => { closeSearch(); openChat(t.peer); })); }
   let hits = [], fresh = [];
   if(q){
@@ -1953,7 +2105,7 @@ function callUI(){
   scr.classList.toggle('haslocal', vid && !!call.local && !call.camOff && call.status!=='incoming');
   const lv = $('#callLocal'); if(vid && call.local && lv.srcObject !== call.local){ lv.srcObject = call.local; lv.play().catch(()=>{}); }
   const av = $('#callAv'); av.innerHTML=''; const a = avatarEl(p, 'lg'); av.append(a);
-  $('#callName').textContent = p.username;
+  $('#callName').textContent = nameOf(call.peer);
   const st = {
     starting:'getting ready…', ringing:'ringing…', connecting:'connecting…', reconnecting:'reconnecting…',
     incoming: vid ? 'incoming video call' : 'incoming voice call', live:''
@@ -2016,6 +2168,8 @@ if(Native.on){
     if(!$('#attachMenu').classList.contains('hidden')){ closeAttach(); return; }
     if(stkOpen()){ closeStickers(); return; }
     if(selMode){ exitSel(); return; }
+    if(lsMode){ exitListSel(); return; }
+    if(showArch && !openPeer){ showArch = false; renderList(); return; }
     if(editing){ clearEdit(true); return; }
     if(searchQ!==null){ closeSearch(); return; }
     if(rec){ $('#recCancel').click(); return; }

@@ -66,6 +66,14 @@ public class ChaFcmService extends FirebaseMessagingService {
 
         String sender = d.get("sender");
         String name = d.get("name") != null ? d.get("name") : "someone";
+        // per-chat settings saved by the app: muted chats + nicknames
+        try {
+            JSONObject snap = new JSONObject(getSharedPreferences(STORE, MODE_PRIVATE).getString("dm_backup", "{}"));
+            JSONArray mu = new JSONArray(snap.optString("dm_muted", "[]"));
+            for (int i = 0; i < mu.length(); i++) if (sender.equals(mu.optString(i))) return;
+            String nick = new JSONObject(snap.optString("dm_nick", "{}")).optString(sender, "");
+            if (!nick.isEmpty()) name = nick;
+        } catch (Exception ignored) { }
         String text = "🔒 new message";
         try {
             String ct = d.get("ct");
