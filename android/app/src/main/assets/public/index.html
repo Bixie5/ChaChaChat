@@ -1519,7 +1519,9 @@ function syncButtons(){
 ta.addEventListener('input', syncButtons);
 ta.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches){ e.preventDefault(); $('#send').click(); } });
 // tapping send must not steal focus from the text box, or the keyboard drops after every message
-['mousedown','touchstart','pointerdown'].forEach(ev => $('#send').addEventListener(ev, e => { if(document.activeElement === ta) e.preventDefault(); }, {passive:false}));
+// (only mousedown: preventing touchstart/pointerdown would also swallow the tap, so send would stop working)
+$('#send').tabIndex = -1;
+$('#send').addEventListener('mousedown', e => { if(document.activeElement === ta) e.preventDefault(); });
 $('#send').onclick = () => {
   const text = ta.value.trim(); if(!text || !openPeer) return;
   const kb = document.activeElement === ta;
