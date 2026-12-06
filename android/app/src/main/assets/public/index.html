@@ -283,6 +283,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     <label class="field doodle"><input id="regName" placeholder="e.g. sleepy_walker" maxlength="20" autocomplete="off" autocapitalize="off"></label>
     <div class="err" id="regErr"></div>
     <button class="btn blue doodle" id="regGo">let's go</button>
+    <button class="btn doodle" id="regRestore">restore from Google backup</button>
     <p class="hint">3–20 letters, numbers or _</p>
   </div>
 </section>
@@ -624,6 +625,7 @@ async function boot(){
   const cfg = (B.url && B.key) ? {url:B.url.trim().replace(/\/$/,''), key:B.key.trim()} : LS.get('dm_cfg');
   if(!cfg){ show('setup'); return; }
   sb = supabase.createClient(cfg.url, cfg.key);
+  sb.auth.onAuthStateChange(ev => { if(ev === 'TOKEN_REFRESHED') setTimeout(sessionSync, 1500); });
   const {data:{session}} = await sb.auth.getSession();
   myKeys = await loadKeys();
   if(!session || !myKeys){ show('register'); return; }
@@ -669,6 +671,7 @@ async function startApp(){
   if(error) toast(error.message);
   const hid = new Set(LS.get('dm_hidden_'+me) || []);
   (data||[]).forEach(m=>{ if(!hid.has(m.id) && !isCleared(m)) msgs.set(m.id, m); });
+  await loadArchive(hid);
   await loadGroups();
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
   await Promise.all([...msgs.values()].map(decryptMsg));
@@ -690,7 +693,7 @@ async function startApp(){
   show('list');
   renderMeAv();
   renderList();
-  pushSync(); setTimeout(pushSync, 4000);
+  pushSync(); setTimeout(pushSync, 4000); setTimeout(autoBackup, 20000);
   if(!Native.on) checkRinging();
 }
 
@@ -745,6 +748,7 @@ function dropMsg(id){
   const m = msgs.get(id); if(!m) return;
   const th = threadOf(m);
   msgs.delete(id);
+  if(m.archived) ADB.del('hist', id).catch(()=>{});
   delete rx[id];
   if(typeof selMode!=='undefined' && selMode){ sel.delete(id); if(!sel.size) exitSel(); else paintSel(); }
   if(blobUrls[id]){ if(playingId===id) stopAudio(); URL.revokeObjectURL(blobUrls[id]); delete blobUrls[id]; }
@@ -1188,13 +1192,10 @@ function bubbleFor(m){
 
 async function getMedia(m, p){
   if(blobUrls[m.id]) return blobUrls[m.id];
-  const {data, error} = await sb.storage.from('media').download(p.path);
-  if(error) throw error;
-  let bytes;
-  if(p.fk){ const k = await crypto.subtle.importKey('raw', unb64(p.fk), 'AES-GCM', false, ['decrypt']);
-    bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(p.fiv)}, k, await data.arrayBuffer()); }
-  else bytes = await open_(peerOf(m), p.fiv, await data.arrayBuffer());
-  return blobUrls[m.id] = URL.createObjectURL(new Blob([bytes], {type:p.mime}));
+  let blob;
+  try{ blob = await mediaBlob(m, p); }
+  catch(e){ const a = await ADB.get('media', m.id).catch(()=>null); if(!a) throw e; blob = a.blob; }   // gone from the server: use the restored copy
+  return blobUrls[m.id] = URL.createObjectURL(blob);
 }
 
 /* voice playback — one shared player so re-renders never cut audio */
@@ -1895,6 +1896,7 @@ $('#openSettings').onclick = () => sheet((c, close) => {
   t.onclick = () => { setBoil(!boil); lab(); }; c.append(t);
   c.append(el('p','hint','Emoji art: OpenMoji.org (CC BY-SA 4.0).'));
   c.append(el('p','hint','Your secret key lives only in this browser. Clearing site data or logging out means old messages can\'t be opened again.'));
+  const bk = el('button','btn doodle','backup (Google Drive)'); bk.onclick = () => { close(); backupSheet(); }; c.append(bk);
   const out = el('button','btn doodle','log out'); out.style.color='var(--red)';
   out.onclick = async () => {
     if(!confirm('Log out? Your key on this device is deleted and old messages become unreadable.')) return;
@@ -2385,6 +2387,225 @@ function editGroup(g){
   $('#peerAv').onclick   = e => isGroup(openPeer) ? groupInfo() : (oldAv && oldAv.call(e.currentTarget, e));
   $('#peerName').onclick = e => isGroup(openPeer) ? groupInfo() : (oldNm && oldNm.call(e.currentTarget, e));
   $('#peerLock').onclick = e => isGroup(openPeer) ? groupInfo() : (oldLk && oldLk.call(e.currentTarget, e)); }
+
+/* =====================================================================
+   GOOGLE DRIVE BACKUP (hidden app folder). Native side only hands out an access token;
+   everything else is plain Drive REST from here.
+   Files: settings.json (key, login, prefs) · session.json (fresh login) · history.json
+          m-<file> (photos/voice/videos/docs) · stickers.json + st-<id> (sticker library)
+   ===================================================================== */
+const GD = Native.on ? Native.plug('GDrive') : null;
+const DRIVE = 'https://www.googleapis.com/drive/v3', DUP = 'https://www.googleapis.com/upload/drive/v3';
+let gtok = null;
+async function gToken(interactive){
+  if(!GD) throw new Error('backup works in the Android app');
+  try{ gtok = (await GD.token({interactive: !!interactive})).token; }
+  catch(e){ throw new Error(e.message==='consent' ? 'not signed in to Google yet' : e.message==='cancelled' ? 'sign-in cancelled' : (e.message||'Google sign-in failed')); }
+  return gtok;
+}
+async function dfetch(url, opts, retry = true){
+  const t = gtok || await gToken(false);
+  const r = await fetch(url, {...(opts||{}), headers:{...((opts||{}).headers||{}), Authorization:'Bearer '+t}});
+  if(r.status === 401 && retry){ gtok = null; await gToken(false); return dfetch(url, opts, false); }
+  if(!r.ok){ const tx = await r.text(); throw new Error(r.status===403 && /accessNotConfigured|has not been used/.test(tx) ? 'turn on the Google Drive API in your Google Cloud project' : 'Drive '+r.status+': '+tx.slice(0,100)); }
+  return r;
+}
+async function dList(){
+  let out = [], pt = '';
+  do{
+    const j = await (await dfetch(`${DRIVE}/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime,size)${pt ? '&pageToken='+pt : ''}`)).json();
+    out = out.concat(j.files || []); pt = j.nextPageToken;
+  }while(pt);
+  return out;
+}
+async function dPut(name, blob, id){
+  const meta = id ? {name} : {name, parents:['appDataFolder']}, bd = 'b'+crypto.randomUUID().replace(/-/g,'');
+  const body = new Blob([`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: ${blob.type || 'application/octet-stream'}\r\n\r\n`, blob, `\r\n--${bd}--`]);
+  return (await dfetch(`${DUP}/files${id ? '/'+id : ''}?uploadType=multipart&fields=id,name`, {method: id ? 'PATCH' : 'POST', headers:{'Content-Type':'multipart/related; boundary='+bd}, body})).json();
+}
+const dGet = id => dfetch(`${DRIVE}/files/${id}?alt=media`).then(r => r.blob());
+const dGetJSON = async id => JSON.parse(await (await dGet(id)).text());
+const dDel = id => dfetch(`${DRIVE}/files/${id}`, {method:'DELETE'});
+const jblob = o => new Blob([JSON.stringify(o)], {type:'application/json'});
+
+/* ---- local archive (restored history + files) ---- */
+const ADB = {
+  _p: null,
+  open(){ return this._p || (this._p = new Promise((res, rej) => {
+    const r = indexedDB.open('dm_archive', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('hist', {keyPath:'id'}); d.createObjectStore('media', {keyPath:'id'}); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  })); },
+  async run(store, mode, fn){ const d = await this.open();
+    return new Promise((res, rej) => { const t = d.transaction(store, mode); const out = fn(t.objectStore(store));
+      t.oncomplete = () => res(out && 'result' in out ? out.result : out); t.onerror = t.onabort = () => rej(t.error); }); },
+  all(store){ return this.run(store, 'readonly', s => s.getAll()); },
+  get(store, id){ return this.run(store, 'readonly', s => s.get(id)); },
+  put(store, v){ return this.run(store, 'readwrite', s => s.put(v)); },
+  del(store, id){ return this.run(store, 'readwrite', s => s.delete(id)); },
+  putMany(store, list){ return this.run(store, 'readwrite', s => { list.forEach(v => s.put(v)); }); },
+};
+async function loadArchive(hid){
+  let list = []; try{ list = await ADB.all('hist'); }catch{ return; }
+  for(const h of list){
+    if(msgs.has(h.id) || hid.has(h.id)) continue;
+    const row = {id:h.id, sender:h.s, recipient:h.r, created_at:h.c, delivered_at:h.c, read_at:h.c, archived:true};
+    plain[h.id] = h.p;
+    if(isCleared(row)){ delete plain[h.id]; continue; }
+    msgs.set(h.id, row);
+  }
+}
+
+/* ---- options ---- */
+const GB_DEF = {history:true, photos:true, voice:true, videos:true, docs:true, stickers:true, auto:true};
+const gbOpts = () => Object.assign({}, GB_DEF, LS.get('dm_gb_opts') || {});
+function mediaCat(p){
+  if(p.t==='voice') return 'voice';
+  if(/^video\//.test(p.mime||'') || p.t==='vid') return 'videos';
+  if(p.t==='doc' || p.t==='file') return 'docs';
+  return 'photos';
+}
+async function mediaBlob(m, p){                 // download + decrypt, no caching
+  const {data, error} = await sb.storage.from('media').download(p.path);
+  if(error) throw error;
+  let bytes;
+  if(p.fk){ const k = await crypto.subtle.importKey('raw', unb64(p.fk), 'AES-GCM', false, ['decrypt']);
+    bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(p.fiv)}, k, await data.arrayBuffer()); }
+  else bytes = await open_(peerOf(m), p.fiv, await data.arrayBuffer());
+  return new Blob([bytes], {type:p.mime || 'application/octet-stream'});
+}
+function sbKeys(){ const o = {}; for(let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if(k.startsWith('sb-')) o[k] = localStorage.getItem(k); } return o; }
+
+/* ---- back up ---- */
+let gbBusy = false;
+async function runBackup(say, silent){
+  if(gbBusy) throw new Error('a backup is already running');
+  gbBusy = true;
+  try{
+    const o = gbOpts();
+    say('connecting to Google…'); await gToken(!silent);
+    const files = new Map((await dList()).map(f => [f.name, f]));
+    const put = async (name, blob) => { const f = files.get(name); const r = await dPut(name, blob, f && f.id); files.set(name, {id:r.id, name}); };
+    say('saving settings…');
+    const ls = {};
+    for(let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if((k.startsWith('dm_') || k.startsWith('sb-')) && !/^dm_(ice|pushtok_)/.test(k)) ls[k] = localStorage.getItem(k); }
+    await put('settings.json', jblob({v:1, at:nowIso(), me, ls}));
+    if(o.history){
+      const hist = [], jobs = [];
+      for(const m of msgs.values()){
+        if(m.pending) continue; const p = plain[m.id]; if(!p || p.t==='locked') continue;
+        const h = {id:m.id, s:m.sender, r:m.recipient, c:m.created_at, p};
+        if(p.path && o[mediaCat(p)]){ h.mf = 'm-' + p.path.replace(/[^\w]/g,'_'); if(!files.has(h.mf)) jobs.push([m, p, h.mf]); }
+        hist.push(h);
+      }
+      say(`saving ${hist.length} messages…`);
+      await put('history.json', jblob({v:1, at:nowIso(), hist}));
+      let n = 0, skipped = 0;
+      for(const [m, p, name] of jobs){
+        say(`saving photos & files ${++n}/${jobs.length}`);
+        try{ await put(name, await mediaBlob(m, p)); }catch{ skipped++; }       // already deleted on the server: skip
+      }
+      if(skipped) console.warn('backup: skipped', skipped);
+    }
+    if(o.stickers){
+      const packs = await SDB.packs(), sts = await SDB.allStickers();
+      const pm = [], sm = [];
+      for(const pk of packs){ const {tray, ...rest} = pk; if(tray){ rest.trayFile = 'st-tray-'+pk.id; if(!files.has(rest.trayFile)) await put(rest.trayFile, tray); } pm.push(rest); }
+      let n = 0;
+      for(const s of sts){ const {blob, ...rest} = s; rest.file = 'st-'+s.id; sm.push(rest); if(!files.has(rest.file)){ say(`saving stickers ${++n}`); await put(rest.file, blob); } }
+      await put('stickers.json', jblob({packs:pm, stickers:sm}));
+    }
+    LS.set('dm_gb_last', nowIso()); Native.backup();
+    say('done');
+  } finally { gbBusy = false; }
+}
+let lastSess = 0;
+async function sessionSync(){                    // keeps the saved login fresh (tiny file)
+  if(!GD || !gbOpts().auto || !LS.get('dm_gb_last') || Date.now() - lastSess < 20*60e3) return;
+  lastSess = Date.now();
+  try{
+    await gToken(false);
+    const f = (await dList()).find(x => x.name === 'session.json');
+    await dPut('session.json', jblob({at:nowIso(), ls:sbKeys()}), f && f.id);
+  }catch(e){ console.warn('session sync', e.message); }
+}
+function autoBackup(){
+  const o = gbOpts(), last = LS.get('dm_gb_last');
+  if(!GD || !o.auto || !last || !navigator.onLine) return;
+  if(Date.now() - new Date(last).getTime() < 24*3600e3) return;
+  runBackup(() => {}, true).catch(e => console.warn('auto backup', e.message));
+}
+
+/* ---- restore ---- */
+async function runRestore(say){
+  say('connecting to Google…'); await gToken(true);
+  const files = await dList(), by = new Map(files.map(f => [f.name, f]));
+  const sf = by.get('settings.json');
+  if(!sf) throw new Error('no backup found on this Google account');
+  const s = await dGetJSON(sf.id);
+  say('restoring your key and settings…');
+  for(const [k, v] of Object.entries(s.ls || {})) try{ localStorage.setItem(k, v); }catch{}
+  const ss = by.get('session.json');
+  if(ss){ const j = await dGetJSON(ss.id); if(!sf.modifiedTime || !ss.modifiedTime || ss.modifiedTime >= sf.modifiedTime) for(const [k, v] of Object.entries(j.ls || {})) try{ localStorage.setItem(k, v); }catch{} }
+  const hf = by.get('history.json');
+  if(hf){
+    const hist = (await dGetJSON(hf.id)).hist || [];
+    say(`restoring ${hist.length} messages…`);
+    await ADB.putMany('hist', hist.map(h => ({id:h.id, s:h.s, r:h.r, c:h.c, p:h.p, mf:h.mf})));
+    const wm = hist.filter(h => h.mf && by.has(h.mf)); let n = 0;
+    for(const h of wm){
+      say(`restoring photos & files ${++n}/${wm.length}`);
+      try{ if(!await ADB.get('media', h.id)) await ADB.put('media', {id:h.id, blob: await dGet(by.get(h.mf).id)}); }catch{}
+    }
+  }
+  const sj = by.get('stickers.json');
+  if(sj){
+    const j = await dGetJSON(sj.id); let n = 0;
+    for(const pk of j.packs || []){ const {trayFile, ...rest} = pk; if(trayFile && by.has(trayFile)) rest.tray = await dGet(by.get(trayFile).id); await SDB.put('packs', rest); }
+    for(const st of j.stickers || []){ const {file, ...rest} = st; if(!by.has(file)) continue; say(`restoring stickers ${++n}`); rest.blob = await dGet(by.get(file).id); await SDB.put('stickers', rest); }
+  }
+  Native.backup(); say('done');
+}
+async function deleteBackup(say){
+  await gToken(true); const fs = await dList(); let n = 0;
+  for(const f of fs){ say(`deleting ${++n}/${fs.length}`); await dDel(f.id); }
+  LS.del('dm_gb_last');
+}
+
+/* ---- UI ---- */
+function backupSheet(){
+  sheet((c, close) => {
+    const o = gbOpts();
+    c.append(el('h3','','backup'));
+    const last = LS.get('dm_gb_last');
+    const st = el('p','hint', last ? 'last backup: '+new Date(last).toLocaleString() : 'no backup yet');
+    c.append(st);
+    c.append(el('p','hint','Saved to a hidden folder in your Google Drive that only ChaChaChat can open. It includes your secret chat key, so keep your Google account safe.'));
+    const tog = (key, label, sub) => {
+      const b = el('button','toggle'); const paint = () => { b.innerHTML = `<span>${label}</span><span style="color:var(--blue)">${o[key] ? 'on' : 'off'}</span>`; b.style.opacity = (key==='history'||!['photos','voice','videos','docs'].includes(key)||o.history) ? 1 : .45; };
+      paint(); b.onclick = () => { o[key] = !o[key]; LS.set('dm_gb_opts', o); Native.backup(); [...c.querySelectorAll('.toggle')].forEach(x => x._p && x._p()); }; b._p = paint; c.append(b);
+    };
+    tog('history', 'chat history copy'); tog('photos', '↳ photos'); tog('voice', '↳ voice notes'); tog('videos', '↳ videos'); tog('docs', '↳ documents'); tog('stickers', 'stickers'); tog('auto', 'auto-backup daily');
+    const msg = el('div','hint'); msg.style.minHeight = '1.3em';
+    const say = t => { msg.textContent = t; };
+    const go = el('button','btn blue doodle','back up now');
+    go.onclick = async () => { go.disabled = true;
+      try{ await runBackup(say); st.textContent = 'last backup: '+new Date(LS.get('dm_gb_last')).toLocaleString(); }catch(e){ say('✗ '+e.message); }
+      go.disabled = false; };
+    const rs = el('button','btn doodle','restore from backup');
+    rs.onclick = () => confirmSheet('restore from backup?', 'This replaces the key, login and settings on this phone with the backed-up ones. The app restarts.', 'restore', async () => {
+      try{ await runRestore(say); location.reload(); }catch(e){ say('✗ '+e.message); } });
+    const del = el('button','btn doodle','delete my backup'); del.style.color = 'var(--red)';
+    del.onclick = () => confirmSheet('delete the backup?', 'Everything in the Drive backup is removed. Your chats on this phone stay.', 'delete', async () => { try{ await deleteBackup(say); say('backup deleted'); st.textContent='no backup yet'; }catch(e){ say('✗ '+e.message); } });
+    c.append(msg, go, rs, del);
+    if(!GD) say('Backup works in the Android app, not in the browser.');
+  });
+}
+$('#regRestore').onclick = async () => {
+  const b = $('#regRestore'), err = $('#regErr'); err.textContent = ''; b.disabled = true;
+  try{ await runRestore(t => { b.textContent = t; }); location.reload(); }
+  catch(e){ err.textContent = e.message; b.textContent = 'restore from Google backup'; b.disabled = false; }
+};
 
 /* ---------------- Android back button + lifecycle ---------------- */
 if(Native.on){
