@@ -1445,12 +1445,20 @@ function syncButtons(){
 }
 ta.addEventListener('input', syncButtons);
 ta.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches){ e.preventDefault(); $('#send').click(); } });
+// tapping send must not steal focus from the text box, or the keyboard drops after every message
+['mousedown','touchstart','pointerdown'].forEach(ev => $('#send').addEventListener(ev, e => { if(document.activeElement === ta) e.preventDefault(); }, {passive:false}));
 $('#send').onclick = () => {
   const text = ta.value.trim(); if(!text || !openPeer) return;
-  if(editing){ commitEdit(text); return; }
+  const kb = document.activeElement === ta;
+  if(editing){ commitEdit(text); if(kb) ta.focus({preventScroll:true}); return; }
   ta.value=''; syncButtons();
   sendPayload(openPeer, {t:'text', text});
+  if(kb) ta.focus({preventScroll:true});             // keep the keyboard up
 };
+// opening the keyboard (or the screen resizing for it) jumps to the latest message
+const toBottom = () => { const m = $('#msgs'); if(m) m.scrollTop = m.scrollHeight; };
+ta.addEventListener('focus', () => { [0, 120, 300, 550].forEach(ms => setTimeout(() => { if(document.activeElement === ta) toBottom(); }, ms)); });
+(window.visualViewport || window).addEventListener('resize', () => { if(document.activeElement === ta) { toBottom(); setTimeout(toBottom, 150); } });
 
 /* ---------------- crop (chat photos, profile pictures) + enlarge a profile picture ---------------- */
 function cropImage(file, opts){
