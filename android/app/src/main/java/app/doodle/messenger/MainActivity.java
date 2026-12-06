@@ -61,6 +61,7 @@ public class MainActivity extends BridgeActivity {
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("id", callId);
                 o.put("act", act);
+                o.put("grp", intent.getBooleanExtra("call_grp", false));
                 o.put("at", System.currentTimeMillis());
                 getSharedPreferences(ChaFcmService.STORE, MODE_PRIVATE).edit().putString("call_action", o.toString()).apply();
             } catch (Exception ignored) { }

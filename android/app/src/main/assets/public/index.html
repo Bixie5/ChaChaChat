@@ -51,6 +51,25 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 #chatTop{gap:4px}
 #chatTop #peerAv{margin-right:14px}
 #chatTop .callbtn{width:40px;color:var(--blue)}
+/* group call screen */
+.gcall{position:fixed;inset:0;z-index:60;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom))}
+.gcall .ginfo{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;flex:none}
+.gcall #gcName{font-size:32px;line-height:1.05;max-width:90vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcall #gcStatus{font-size:20px;color:var(--soft);min-height:1.2em}
+.gcall #gcLock{font-size:14px;color:var(--soft)}
+.gcall:not(.incoming) #gcAv{display:none}
+.gcall.incoming .ginfo{margin:auto 0}
+.gcall.incoming .ggrid{display:none}
+.ggrid{flex:1;min-height:0;width:100%;max-width:560px;display:grid;gap:10px;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr)}
+.ggrid[data-n="3"],.ggrid[data-n="4"]{grid-template-columns:1fr 1fr}
+.gtile{--r:22px;position:relative;overflow:hidden;background:var(--paper);display:grid;place-items:center;min-height:0;min-width:0}
+.gtile video{display:none;position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:cover;border-radius:18px;background:#111}
+.gtile.hasvid video{display:block}
+.gtile.self.hasvid video{transform:scaleX(-1)}
+.gtile.hasvid .gav{display:none}
+.gtile .gname{position:absolute;left:10px;bottom:8px;font-size:17px;color:var(--ink);background:color-mix(in srgb,var(--paper) 82%,transparent);padding:0 8px;border-radius:10px;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;z-index:2}
+.gjoin{margin:2px 14px 8px;padding:8px 14px;--r:18px;color:var(--blue);font-size:20px;text-align:left}
 /* call screen */
 .callscr{position:fixed;inset:0;z-index:60;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;
   align-items:center;justify-content:space-between;padding:calc(48px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom))}
@@ -404,6 +423,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     </button>
   </div>
   <svg class="squig" viewBox="0 0 300 10" preserveAspectRatio="none"><path d="M2 5 Q 22 9 44 5 T 88 5 T 132 4 T 176 6 T 220 5 T 298 5"/></svg>
+  <button class="gjoin doodle hidden" id="gJoin"></button>
   <div class="scroll" id="msgs"></div>
   <div class="replybar doodle hidden" id="replyBar">
     <svg class="ico" viewBox="0 0 30 30" style="width:24px;height:24px;flex:none"><path d="M12 8 L5 15 L12 22 M5 15 H18 a7 7 0 0 1 7 7"/></svg>
@@ -459,6 +479,17 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     <div id="callLock" class="hidden">🔒 end-to-end encrypted</div>
   </div>
   <div class="cbtns" id="callBtns"></div>
+</div>
+
+<div id="gcallScr" class="gcall hidden">
+  <div class="ginfo">
+    <div id="gcAv"></div>
+    <div id="gcName"></div>
+    <div id="gcStatus"></div>
+    <div id="gcLock" class="hidden">🔒 end-to-end encrypted</div>
+  </div>
+  <div class="ggrid" id="gcGrid"></div>
+  <div class="cbtns" id="gcBtns"></div>
 </div>
 
 <script>
@@ -730,6 +761,7 @@ async function startApp(){
   await loadGroups();
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
   setTimeout(refreshProfiles, 1500);
+  subscribeGCalls(); loadActiveGCalls();
   await Promise.all([...msgs.values()].map(decryptMsg));
   // anything that reached us while offline is now "delivered"
   sb.from('messages').update({delivered_at: nowIso()}).eq('recipient', me).is('delivered_at', null).then(()=>{});
@@ -1183,7 +1215,7 @@ function paintPeer(){
   const p = profiles[openPeer]; if(!p) return;
   $('#peerAv').innerHTML=''; $('#peerAv').append(avatarEl(p,'sm'));
   $('#peerName').innerHTML=''; $('#peerName').append(nameOf(openPeer), ...(isGroup(openPeer) ? [el('small','', (groups.get(gid(openPeer))||{members:[]}).members.length+' members')] : []));
-  $('#callA').classList.toggle('hidden', isGroup(openPeer)); $('#callV').classList.toggle('hidden', isGroup(openPeer));
+  paintGBanner();
 }
 function markRead(){
   if(!openPeer || document.visibilityState!=='visible') return;
@@ -2114,7 +2146,7 @@ function infoScreen(peer){
 
   const acts = el('div','acts');
   const act = (label, svg, fn) => { const b = el('button','doodle'); b.innerHTML = svg + '<span></span>'; b.querySelector('span').textContent = label; b.onclick = fn; acts.append(b); return b; };
-  if(!grp){
+  {
     act('voice','<svg class="ico" viewBox="0 0 30 30"><path d="M8.5 4.5 C6.2 4.6 4.4 6.6 4.8 9 C6.3 16.6 13.6 23.8 21.2 25.2 C23.6 25.6 25.5 23.8 25.6 21.6 L25.6 19.4 L20.8 17.3 L18.4 19.8 C14.9 18.3 11.7 15.1 10.2 11.6 L12.7 9.2 L10.6 4.5 Z"/></svg>', () => { close(); $('#callA').click(); });
     act('video','<svg class="ico" viewBox="0 0 30 30"><rect x="3.5" y="8.5" width="16" height="13" rx="3.5"/><path d="M19.5 13.2 L26.5 9.3 V20.7 L19.5 16.8"/></svg>', () => { close(); $('#callV').click(); });
   }
@@ -2330,7 +2362,7 @@ function audioOn(){ if(CallAudio) CallAudio.start({speaker: !!call.speaker}).cat
 
 /* ---------- outgoing ---------- */
 async function startCall(kind){
-  if(call){ toast('you\'re already in a call'); return; }
+  if(call || gcall){ toast('you\'re already in a call'); return; }
   const peer = openPeer; if(!peer) return;
   call = {peer, kind, role:'caller', status:'starting', front:true, speaker: kind==='video'};
   callUI();
@@ -2359,8 +2391,8 @@ async function startCall(kind){
 async function onCallRow(row){
   if(!row || row.status !== 'ringing' || row.callee !== me) return;
   if(Date.now() - new Date(row.created_at).getTime() > 45000) return;
-  if(call){
-    if(call.id === row.id) return;
+  if(call || gcall){
+    if(call && call.id === row.id) return;
     sb.from('calls').update({status:'busy', ended_at:nowIso()}).eq('id', row.id).then(()=>{});
     return;
   }
@@ -2504,12 +2536,13 @@ function callUI(){
   btns.append(cbtn(call.speaker ? CI.spk : CI.ear, call.speaker ? 'speaker' : 'earpiece', toggleSpeaker, call.speaker ? 'on' : ''));
   btns.append(cbtn(CI.phone, call.status==='ringing'||call.status==='starting' ? 'cancel' : 'end', () => endCall(call.status==='ringing' ? 'ended' : 'ended'), 'end'));
 }
-$('#callA').onclick = () => startCall('audio');
-$('#callV').onclick = () => startCall('video');
+$('#callA').onclick = () => isGroup(openPeer) ? gStartOrJoin('audio') : startCall('audio');
+$('#callV').onclick = () => isGroup(openPeer) ? gStartOrJoin('video') : startCall('video');
 
 /* ---------- from notifications / app resume ---------- */
 async function handleCallAction(a){
   if(!a || !a.id) return;
+  if(a.grp) return gHandleAction(a);
   if(call && call.id === a.id){
     if(a.act==='accept') acceptCall();
     else if(a.act==='decline'){ declineCall(); minimizeSoon(); }
@@ -2526,10 +2559,344 @@ async function handleCallAction(a){
 }
 function minimizeSoon(){ if(Native.on){ const App = Native.plug('App'); setTimeout(() => { try{ App.minimizeApp(); }catch{} }, 300); } }
 async function checkRinging(){
+  checkRingingG();
   if(call || !me) return;
   const since = new Date(Date.now()-45000).toISOString();
   const {data} = await sb.from('calls').select('*').eq('callee', me).eq('status','ringing').gt('created_at', since).order('created_at', {ascending:false}).limit(1);
   if(data && data[0]) onCallRow(data[0]);
+}
+
+
+/* =====================================================================
+   GROUP CALLS — up to 4 people, every pair talks directly (mesh).
+   Whoever joins sends an offer to everyone already in the call; the offers/answers are
+   locked with each pair's chat key before they touch Supabase (same as 1:1 calls).
+   ===================================================================== */
+const G_MAX = 4;
+let gcall = null;                 // {id, groupId, kind, status, local, peers:Map, joined, ...}
+const gActive = new Map();        // groupId -> active group_calls row (for the "join" banner)
+const gTiles = new Map();
+
+function gPartsActive(callId){
+  return sb.from('group_call_parts').select('user_id').eq('call_id', callId).is('left_at', null).then(r => (r.data||[]).map(x => x.user_id));
+}
+async function loadActiveGCalls(){
+  try{
+    const since = new Date(Date.now() - 6*3600e3).toISOString();
+    const {data, error} = await sb.from('group_calls').select('*').eq('status','active').gt('created_at', since);
+    if(error) return;
+    gActive.clear();
+    for(const r of (data||[])){
+      const parts = await gPartsActive(r.id);
+      if(!parts.length && Date.now() - new Date(r.created_at).getTime() > 120000){ sb.from('group_calls').update({status:'ended', ended_at:nowIso()}).eq('id', r.id).then(()=>{}); continue; }
+      gActive.set(r.group_id, r);
+    }
+    paintGBanner();
+  }catch{}
+}
+function paintGBanner(){
+  const b = $('#gJoin'); if(!b) return;
+  const r = openPeer && isGroup(openPeer) ? gActive.get(gid(openPeer)) : null;
+  if(!r || gcall){ b.classList.add('hidden'); return; }
+  b.textContent = (r.kind==='video' ? '📹' : '📞') + ' call in progress · tap to join';
+  b.classList.remove('hidden');
+}
+$('#gJoin').onclick = () => { const r = openPeer && gActive.get(gid(openPeer)); if(r) gStartOrJoin(r.kind); };
+
+/* ---- start / join ---- */
+async function gStartOrJoin(kind){
+  if(call || gcall){ toast('you\'re already in a call'); return; }
+  const peer = openPeer; if(!peer || !isGroup(peer)) return;
+  const g = groups.get(gid(peer)); if(!g) return;
+  if(g.members.length < 2){ toast('add someone to the group first'); return; }
+  let row = gActive.get(g.id);
+  if(row){ const parts = await gPartsActive(row.id); if(!parts.length){ sb.from('group_calls').update({status:'ended', ended_at:nowIso()}).eq('id', row.id).then(()=>{}); gActive.delete(g.id); row = null; } }
+  const k = row ? row.kind : kind;
+  gcall = {id: row ? row.id : null, groupId: g.id, kind: k, status:'joining', peers:new Map(), front:true, speaker: k==='video', owner: !row, joined:false};
+  const me0 = gcall; gcallUI();
+  try{
+    me0.local = await getMediaFor(k, true);
+    if(gcall !== me0){ me0.local.getTracks().forEach(t=>t.stop()); return; }
+    if(!row){
+      const {data, error} = await sb.from('group_calls').insert({group_id:g.id, started_by:me, kind:k}).select('*').single();
+      if(error) throw error;
+      me0.id = data.id; row = data; gActive.set(g.id, data);
+    }
+    const {error:pe} = await sb.from('group_call_parts').upsert({call_id:me0.id, user_id:me, joined_at:nowIso(), left_at:null});
+    if(pe) throw pe;
+    me0.joined = true;
+    const others = (await gPartsActive(me0.id)).filter(u => u !== me);
+    audioOnG(); gcallUI();
+    const ice = await iceServers();
+    await Promise.all(others.map(u => gConnect(u, ice)));
+    if(!others.length){ gWaiting(); ringStart('out'); }
+    else me0.joinT = setTimeout(() => { if(gcall===me0 && !gConnected()) gWaiting(); }, 20000);
+  }catch(e){
+    console.warn(e);
+    gTeardown(/full/i.test(e.message||'') ? 'that call is full (max ' + G_MAX + ')' : /Permission|NotAllowed/i.test(e.name||e.message||'') ? 'mic/camera not allowed'
+      : /relation|does not exist|schema/i.test(e.message||'') ? 'run supabase_gcalls.sql in Supabase first' : 'couldn\'t start the call');
+  }
+}
+const gConnected = () => gcall && [...gcall.peers.values()].some(p => p.state==='live');
+function audioOnG(){ if(CallAudio) CallAudio.start({speaker: !!gcall.speaker}).catch(()=>{}); }
+function gWaiting(){
+  const g = gcall; if(!g) return;
+  g.status = 'waiting'; gcallUI();
+  clearTimeout(g.aloneT);
+  g.aloneT = setTimeout(() => { if(gcall===g && g.status==='waiting') gLeave(g.owner && !g.everLive ? 'no one joined' : 'everyone left'); }, g.everLive ? 30000 : 60000);
+}
+
+/* ---- peer connections ---- */
+function gMakePeer(uid, ice){
+  const g = gcall, pc = new RTCPeerConnection({iceServers: ice});
+  const peer = {pc, state:'connecting', stream:null, offerer:false};
+  const old = g.peers.get(uid); if(old){ clearTimeout(old.t); try{ old.pc.close(); }catch{} }
+  g.peers.set(uid, peer);
+  pc.ontrack = e => { peer.stream = e.streams[0] || new MediaStream([e.track]); gcallUI(); };
+  pc.onconnectionstatechange = () => {
+    if(gcall !== g || g.peers.get(uid) !== peer) return;
+    const s = pc.connectionState;
+    if(s === 'connected'){
+      clearTimeout(peer.t); peer.state = 'live';
+      if(g.status !== 'live'){ g.status = 'live'; g.everLive = true; clearTimeout(g.aloneT); clearTimeout(g.joinT); ringStop(); }
+      if(!g.startedAt) g.startedAt = Date.now();
+      gcallUI();
+    } else if(s === 'disconnected'){
+      peer.state = 'reconnecting'; clearTimeout(peer.t); gcallUI();
+      peer.t = setTimeout(() => { if(gcall===g && g.peers.get(uid)===peer && pc.connectionState!=='connected') gDrop(uid); }, 12000);
+    } else if(s === 'failed'){ gDrop(uid); }
+  };
+  peer.t = setTimeout(() => { if(gcall===g && g.peers.get(uid)===peer && peer.state==='connecting') gDrop(uid); }, 25000);
+  g.local.getTracks().forEach(t => pc.addTrack(t, g.local));
+  return peer;
+}
+async function gConnect(uid, ice){
+  const g = gcall; if(!g) return;
+  try{
+    await getProfile(uid);
+    const peer = gMakePeer(uid, ice); peer.offerer = true;
+    await peer.pc.setLocalDescription(await peer.pc.createOffer());
+    await waitIce(peer.pc);
+    if(gcall !== g || g.peers.get(uid) !== peer) return;
+    const o = await sealJSON(uid, {type:'offer', sdp: peer.pc.localDescription.sdp});
+    const {error} = await sb.from('group_call_signals').insert({call_id:g.id, from_id:me, to_id:uid, kind:'offer', iv:o.iv, data:o.ct});
+    if(error) throw error;
+  }catch(e){ console.warn('gConnect', e); gDrop(uid); }
+}
+async function onGSignal(row){
+  const g = gcall; if(!g || !row || row.call_id !== g.id || row.to_id !== me || !g.joined) return;
+  const from = row.from_id;
+  try{
+    const msg = await openJSON(from, row.iv, row.data);
+    if(row.kind === 'offer'){
+      const cur = g.peers.get(from);
+      if(cur && cur.offerer && cur.state !== 'live' && me < from) return;     // both offered at once: the lower id's offer wins
+      await getProfile(from);
+      const peer = gMakePeer(from, await iceServers());
+      await peer.pc.setRemoteDescription(msg);
+      await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+      await waitIce(peer.pc);
+      if(gcall !== g || g.peers.get(from) !== peer) return;
+      const a = await sealJSON(from, {type:'answer', sdp: peer.pc.localDescription.sdp});
+      const {error} = await sb.from('group_call_signals').insert({call_id:g.id, from_id:me, to_id:from, kind:'answer', iv:a.iv, data:a.ct});
+      if(error) throw error;
+      if(g.status === 'waiting'){ g.status = 'joining'; ringStop(); clearTimeout(g.aloneT); }
+      gcallUI();
+    } else {
+      const peer = g.peers.get(from);
+      if(peer && peer.pc.signalingState === 'have-local-offer') await peer.pc.setRemoteDescription(msg);
+    }
+    sb.from('group_call_signals').delete().eq('id', row.id).then(()=>{});
+  }catch(e){ console.warn('gSignal', e); if(g.peers.has(from)) gDrop(from); }
+}
+function gDrop(uid){
+  const g = gcall; if(!g) return;
+  const peer = g.peers.get(uid); if(!peer) return;
+  clearTimeout(peer.t); try{ peer.pc.close(); }catch{}
+  g.peers.delete(uid);
+  const t = gTiles.get(uid); if(t){ t.d.remove(); gTiles.delete(uid); }
+  if(!g.peers.size && g.status !== 'incoming') gWaiting(); else gcallUI();
+}
+function onGParts(n, o){
+  const g = gcall; const r = n && n.call_id ? n : o; if(!g || !r || r.call_id !== g.id) return;
+  if(n && n.user_id !== me && n.left_at) gDrop(n.user_id);
+}
+
+/* ---- incoming ---- */
+async function onGCallRow(row, force){
+  if(!row || row.status !== 'active') return;
+  if(!groups.has(row.group_id)) await loadGroups();
+  const g = groups.get(row.group_id); if(!g) return;
+  gActive.set(row.group_id, row); paintGBanner();
+  if(row.started_by === me) return;
+  if(!force && Date.now() - new Date(row.created_at).getTime() > 45000) return;
+  if(call || gcall) return;
+  await getProfile(row.started_by);
+  gcall = {id:row.id, groupId:row.group_id, kind:row.kind, status:'incoming', peers:new Map(), front:true, speaker: row.kind==='video', row, joined:false};
+  if(CallAudio) CallAudio.clearRing({id:row.id}).catch(()=>{});
+  if(document.visibilityState === 'visible') ringStart('in');
+  gcall.ringT = setTimeout(() => { if(gcall && gcall.status==='incoming' && gcall.row===row) gTeardown('missed call'); }, 45000);
+  gcallUI();
+}
+function onGCallUpdate(row){
+  if(!row) return;
+  if(row.status === 'ended'){ gActive.delete(row.group_id); paintGBanner(); }
+  if(gcall && gcall.id === row.id && row.status === 'ended'){
+    if(gcall.status === 'incoming') gTeardown('missed call'); else if(gcall.status === 'waiting') gLeave('everyone left');
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if(gcall && gcall.status==='incoming'){ if(document.visibilityState==='visible') ringStart('in'); else ringStop(); }
+});
+async function gAccept(){
+  const g = gcall; if(!g || g.status !== 'incoming') return;
+  ringStop(); clearTimeout(g.ringT);
+  g.status = 'joining'; gcallUI();
+  try{
+    g.local = await getMediaFor(g.kind, true);
+    if(gcall !== g){ g.local.getTracks().forEach(t=>t.stop()); return; }
+    const {error:pe} = await sb.from('group_call_parts').upsert({call_id:g.id, user_id:me, joined_at:nowIso(), left_at:null});
+    if(pe) throw pe;
+    g.joined = true;
+    const others = (await gPartsActive(g.id)).filter(u => u !== me);
+    audioOnG(); gcallUI();
+    const ice = await iceServers();
+    await Promise.all(others.map(u => gConnect(u, ice)));
+    if(!others.length) gWaiting(); else g.joinT = setTimeout(() => { if(gcall===g && !gConnected()) gWaiting(); }, 20000);
+  }catch(e){
+    console.warn(e);
+    gTeardown(/full/i.test(e.message||'') ? 'that call is full (max ' + G_MAX + ')' : /Permission|NotAllowed/i.test(e.name||e.message||'') ? 'mic/camera not allowed' : 'couldn\'t join');
+  }
+}
+function gDecline(){ if(!gcall) return; gTeardown('declined'); }
+async function gHandleAction(a){
+  if(gcall && gcall.id === a.id){
+    if(a.act === 'accept') gAccept(); else if(a.act === 'decline'){ gDecline(); minimizeSoon(); }
+    return;
+  }
+  const {data:row} = await sb.from('group_calls').select('*').eq('id', a.id).maybeSingle();
+  if(!row || row.status !== 'active'){ if(a.act !== 'decline') toast('that call has ended'); return; }
+  if(a.act === 'decline'){ minimizeSoon(); return; }
+  await onGCallRow(row, true);
+  if(a.act === 'accept') gAccept();
+}
+async function checkRingingG(){
+  if(call || gcall || !me || !groups.size) return;
+  const since = new Date(Date.now() - 45000).toISOString();
+  const {data} = await sb.from('group_calls').select('*').eq('status','active').neq('started_by', me).gt('created_at', since).order('created_at', {ascending:false}).limit(1);
+  if(data && data[0]) onGCallRow(data[0]);
+}
+
+/* ---- leaving ---- */
+async function gLeave(label){
+  const g = gcall; if(!g) return;
+  if(g.joined && g.id){
+    sb.from('group_call_parts').update({left_at: nowIso()}).eq('call_id', g.id).eq('user_id', me).then(async () => {
+      const left = await gPartsActive(g.id);
+      if(!left.length){ await sb.from('group_calls').update({status:'ended', ended_at:nowIso()}).eq('id', g.id); gActive.delete(g.groupId); paintGBanner(); }
+    });
+  }
+  gTeardown(label || 'you left the call');
+}
+function gTeardown(label){
+  const g = gcall; if(!g) return;
+  gcall = null; ringStop();
+  [g.ringT, g.aloneT, g.joinT, g.tick].forEach(t => { clearTimeout(t); clearInterval(t); });
+  for(const p of g.peers.values()){ clearTimeout(p.t); try{ p.pc.close(); }catch{} }
+  try{ g.local && g.local.getTracks().forEach(t => t.stop()); }catch{}
+  if(CallAudio){ CallAudio.stop().catch(()=>{}); if(g.id) CallAudio.clearRing({id:g.id}).catch(()=>{}); }
+  const st = $('#gcStatus'); if(st) st.textContent = label;
+  $('#gcBtns').innerHTML = '';
+  setTimeout(() => { if(!gcall){ $('#gcallScr').classList.add('hidden'); $('#gcGrid').innerHTML = ''; gTiles.clear(); } }, 1400);
+  paintGBanner();
+}
+
+/* ---- controls ---- */
+function gToggleMute(){ const g = gcall; if(!g || !g.local) return; g.muted = !g.muted; g.local.getAudioTracks().forEach(t => t.enabled = !g.muted); gcallUI(); }
+function gToggleCam(){ const g = gcall; if(!g || !g.local) return; g.camOff = !g.camOff; g.local.getVideoTracks().forEach(t => t.enabled = !g.camOff); gcallUI(); }
+function gToggleSpeaker(){ const g = gcall; if(!g) return; g.speaker = !g.speaker; if(CallAudio) CallAudio.speaker({on:g.speaker}).catch(()=>{}); gcallUI(); }
+async function gFlip(){
+  const g = gcall; if(!g || !g.local || g.kind !== 'video') return;
+  try{
+    const front = !g.front;
+    const s = await navigator.mediaDevices.getUserMedia({video:{facingMode: front ? 'user' : 'environment', width:{ideal:720}, height:{ideal:1280}}});
+    const nt = s.getVideoTracks()[0];
+    for(const p of g.peers.values()){ const sd = p.pc.getSenders().find(x => x.track && x.track.kind === 'video'); if(sd) await sd.replaceTrack(nt); }
+    g.local.getVideoTracks().forEach(t => { g.local.removeTrack(t); t.stop(); });
+    nt.enabled = !g.camOff; g.local.addTrack(nt); g.front = front;
+    const t = gTiles.get(me); if(t){ t.v.srcObject = null; } gcallUI();
+  }catch{ toast('couldn\'t switch camera'); }
+}
+
+/* ---- screen ---- */
+function gTile(uid){
+  let t = gTiles.get(uid); if(t) return t;
+  const d = el('div','gtile doodle'), v = el('video'), av = el('div','gav'), nm = el('div','gname');
+  v.autoplay = true; v.setAttribute('playsinline',''); v.playsInline = true; if(uid === me) v.muted = true;
+  d.append(v, av, nm); t = {d, v, av, nm, k:''};
+  gTiles.set(uid, t); $('#gcGrid').append(d); return t;
+}
+function gcallUI(){
+  const g = gcall; if(!g) return;
+  const scr = $('#gcallScr'); scr.classList.remove('hidden');
+  const grp = groups.get(g.groupId), gp = profiles['g:'+g.groupId] || {username:'group', id:'g:'+g.groupId};
+  const incoming = g.status === 'incoming', vid = g.kind === 'video';
+  scr.classList.toggle('incoming', incoming); scr.classList.toggle('isvideo', vid);
+  $('#gcName').textContent = gp.username;
+  const av = $('#gcAv'); av.innerHTML = ''; av.append(avatarEl(gp,'lg'));
+  const n = g.peers.size + (g.joined ? 1 : 0);
+  const word = {joining:'joining…', waiting:'waiting for others…', reconnecting:'reconnecting…'}[g.status];
+  const who = g.row ? nameOf(g.row.started_by) : '';
+  const txt = incoming ? (who + ' · group ' + (vid ? 'video' : 'voice') + ' call')
+    : (g.status === 'live' ? (n + ' in call' + (g.startedAt ? ' · ' + fmtDur2(Date.now()-g.startedAt) : '')) : (word || ''));
+  $('#gcStatus').textContent = txt;
+  clearInterval(g.tick);
+  if(g.status === 'live') g.tick = setInterval(() => { if(gcall===g && g.status==='live'){ const m = g.peers.size + 1; $('#gcStatus').textContent = m + ' in call' + (g.startedAt ? ' · ' + fmtDur2(Date.now()-g.startedAt) : ''); } }, 1000);
+  $('#gcLock').classList.toggle('hidden', incoming);
+
+  // tiles: me + everyone connected / connecting
+  if(!incoming){
+    const ids = [me, ...g.peers.keys()];
+    for(const [u, t] of gTiles) if(!ids.includes(u)){ t.d.remove(); gTiles.delete(u); }
+    $('#gcGrid').dataset.n = String(ids.length);
+    ids.forEach(u => {
+      const t = gTile(u), p = profiles[u] || {username:'…', id:u};
+      const k = (p.avatar||'') + '|' + p.username + '|' + ids.length;
+      if(t.k !== k){ t.k = k; t.av.innerHTML = ''; t.av.append(avatarEl(p, ids.length <= 2 ? 'lg' : 'sm')); }
+      const peer = u === me ? null : g.peers.get(u);
+      t.nm.textContent = (u === me ? 'you' : nameOf(u)) + (peer && peer.state !== 'live' ? ' · ' + (peer.state === 'reconnecting' ? 'reconnecting…' : 'connecting…') : '') + (u === me && g.muted ? ' · muted' : '');
+      const stream = u === me ? g.local : (peer && peer.stream);
+      if(stream && t.v.srcObject !== stream){ t.v.srcObject = stream; t.v.play().catch(()=>{}); }
+      const hasVid = vid && stream && stream.getVideoTracks().some(tr => tr.readyState === 'live') && !(u === me && g.camOff);
+      t.d.classList.toggle('hasvid', !!hasVid); t.d.classList.toggle('self', u === me);
+      if(!t.d.isConnected) $('#gcGrid').append(t.d);
+    });
+  }
+  const btns = $('#gcBtns'); btns.innerHTML = '';
+  btns.style.gap = incoming ? '0 96px' : '';
+  if(incoming){
+    btns.append(cbtn(CI.phone, 'decline', gDecline, 'end'), cbtn(vid ? CI.video : CI.phone, 'join', gAccept, 'go'));
+    return;
+  }
+  btns.append(cbtn(g.muted ? CI.micOff : CI.mic, g.muted ? 'unmute' : 'mute', gToggleMute, g.muted ? 'on' : ''));
+  if(vid){
+    btns.append(cbtn(g.camOff ? CI.camOff : CI.cam, g.camOff ? 'camera on' : 'camera off', gToggleCam, g.camOff ? 'on' : ''));
+    btns.append(cbtn(CI.flip, 'flip', gFlip));
+  }
+  btns.append(cbtn(g.speaker ? CI.spk : CI.ear, g.speaker ? 'speaker' : 'earpiece', gToggleSpeaker, g.speaker ? 'on' : ''));
+  btns.append(cbtn(CI.phone, 'leave', () => gLeave('you left the call'), 'end'));
+}
+
+/* live updates for group calls live on their own channel, so an un-run SQL file can never disturb messaging */
+function subscribeGCalls(){
+  try{
+    sb.channel('gcalls-'+me)
+      .on('postgres_changes', {event:'INSERT', schema:'public', table:'group_calls'}, p => onGCallRow(p.new))
+      .on('postgres_changes', {event:'UPDATE', schema:'public', table:'group_calls'}, p => onGCallUpdate(p.new))
+      .on('postgres_changes', {event:'*', schema:'public', table:'group_call_parts'}, p => onGParts(p.new, p.old))
+      .on('postgres_changes', {event:'INSERT', schema:'public', table:'group_call_signals', filter:`to_id=eq.${me}`}, p => onGSignal(p.new))
+      .subscribe();
+  }catch(e){ console.warn('gcalls channel', e); }
 }
 
 
@@ -2934,7 +3301,7 @@ if(Native.on){
   const App = Native.plug('App');
   App.addListener('backButton', () => {
     if(window.__cropCancel){ window.__cropCancel(); return; }
-    if(call) return;                    // stay on the call screen
+    if(call || gcall) return;           // stay on the call screen
     const viewer = document.querySelector('.viewer');
     if(viewer){ viewer.remove(); return; }
     const sheets = document.querySelectorAll('#sheetHost .sheet');

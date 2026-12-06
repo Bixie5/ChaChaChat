@@ -84,6 +84,46 @@ async function callPush(c: Record<string, string>) {
   return new Response("ok");
 }
 
+// ---- group calls: ring every other member of the group, or stop the ringing ----
+async function gcallPush(c: Record<string, string>) {
+  const [{ data: g }, { data: who }, { data: mem }] = await Promise.all([
+    sb.from("groups").select("name").eq("id", c.group_id).single(),
+    sb.from("profiles").select("username").eq("id", c.started_by).single(),
+    sb.from("group_members").select("user_id").eq("group_id", c.group_id),
+  ]);
+  const ids = (mem ?? []).map((m: { user_id: string }) => m.user_id).filter((u: string) => u !== c.started_by);
+  if (!ids.length) return new Response("no members");
+  const { data: toks } = await sb.from("push_tokens").select("token").in("user_id", ids);
+  if (!toks?.length) return new Response("no tokens");
+  const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT")!);
+  const access = await googleToken(sa);
+  const ringing = c.status === "active";
+  await Promise.all(toks.map(({ token }) =>
+    fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: {
+          token,
+          android: { priority: "HIGH", ttl: ringing ? "45s" : "600s" },
+          data: {
+            type: ringing ? "call" : "call_end",
+            call_id: String(c.id),
+            caller: String(c.started_by),
+            name: String(g?.name ?? "group"),
+            who: String(who?.username ?? "someone"),
+            grp: "1",
+            media: String(c.kind),
+            status: ringing ? "ringing" : "ended",
+            answered: "1",
+          },
+        },
+      }),
+    })
+  ));
+  return new Response("ok");
+}
+
 Deno.serve(async (req) => {
   if (req.headers.get("x-push-secret") !== Deno.env.get("PUSH_SECRET")) {
     return new Response("unauthorized", { status: 401 });
@@ -91,6 +131,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     if (body.call) return await callPush(body.call);
+    if (body.gcall) return await gcallPush(body.gcall);
     const m = body.record;
     if (!m?.recipient) return new Response("skip");
 

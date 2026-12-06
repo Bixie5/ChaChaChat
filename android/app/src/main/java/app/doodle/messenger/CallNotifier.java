@@ -38,23 +38,29 @@ public class CallNotifier {
         nm.createNotificationChannel(new NotificationChannel(MISSED, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT));
     }
 
-    private static PendingIntent open(Context ctx, String callId, String act, String media, int code) {
+    private static PendingIntent open(Context ctx, String callId, String act, String media, int code, boolean grp) {
         Intent i = new Intent(ctx, MainActivity.class);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         i.putExtra("call_id", callId);
         i.putExtra("call_act", act);
         i.putExtra("call_media", media);
+        i.putExtra("call_grp", grp);
         return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     static void ring(Context ctx, String callId, String caller, String name, String media) {
+        ring(ctx, callId, caller, name, media, null, false);
+    }
+
+    static void ring(Context ctx, String callId, String caller, String name, String media, String who, boolean grp) {
         ensureChannels(ctx);
         int base = notifId(callId);
-        PendingIntent show = open(ctx, callId, "show", media, base + 1);
-        PendingIntent accept = open(ctx, callId, "accept", media, base + 2);
-        PendingIntent decline = open(ctx, callId, "decline", media, base + 3);
+        PendingIntent show = open(ctx, callId, "show", media, base + 1, grp);
+        PendingIntent accept = open(ctx, callId, "accept", media, base + 2, grp);
+        PendingIntent decline = open(ctx, callId, "decline", media, base + 3, grp);
         Person who = new Person.Builder().setName(name).setKey(caller).setImportant(true).build();
         String what = "video".equals(media) ? "incoming video call" : "incoming voice call";
+        if (grp) what = (who != null ? who + " · " : "") + "group " + ("video".equals(media) ? "video" : "voice") + " call";
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, RING)
                 .setSmallIcon(R.drawable.ic_stat_chat)
