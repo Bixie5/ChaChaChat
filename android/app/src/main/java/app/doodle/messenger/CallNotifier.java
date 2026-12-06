@@ -52,7 +52,7 @@ public class CallNotifier {
         ring(ctx, callId, caller, name, media, null, false);
     }
 
-    static void ring(Context ctx, String callId, String caller, String name, String media, String who, boolean grp) {
+    static void ring(Context ctx, String callId, String caller, String name, String media, String callerName, boolean grp) {
         ensureChannels(ctx);
         int base = notifId(callId);
         PendingIntent show = open(ctx, callId, "show", media, base + 1, grp);
@@ -60,7 +60,7 @@ public class CallNotifier {
         PendingIntent decline = open(ctx, callId, "decline", media, base + 3, grp);
         Person who = new Person.Builder().setName(name).setKey(caller).setImportant(true).build();
         String what = "video".equals(media) ? "incoming video call" : "incoming voice call";
-        if (grp) what = (who != null ? who + " · " : "") + "group " + ("video".equals(media) ? "video" : "voice") + " call";
+        if (grp) what = (callerName != null ? callerName + " · " : "") + "group " + ("video".equals(media) ? "video" : "voice") + " call";
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, RING)
                 .setSmallIcon(R.drawable.ic_stat_chat)
