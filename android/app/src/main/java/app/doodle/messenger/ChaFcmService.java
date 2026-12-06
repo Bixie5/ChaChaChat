@@ -49,6 +49,9 @@ public class ChaFcmService extends FirebaseMessagingService {
     static final String CHANNEL = "messages";
     static final String STORE = "CapacitorStorage";     // same place the Preferences plugin uses
     static final String HISTORY = "cha_notif";
+    private boolean senderMuted = false;
+    private JSONArray mutedList = null;
+    private String lastG = "", lastGn = "";
 
     @Override
     public void onNewToken(String token) {
@@ -59,6 +62,7 @@ public class ChaFcmService extends FirebaseMessagingService {
     public void onMessageReceived(RemoteMessage rm) {
         Map<String, String> d = rm.getData();
         if (d == null) return;
+        senderMuted = false; mutedList = null;
         String type = d.get("type");
         if ("call".equals(type) || "call_end".equals(type)) { onCall(d, type); return; }
         if (d.get("sender") == null) return;
@@ -70,17 +74,23 @@ public class ChaFcmService extends FirebaseMessagingService {
         try {
             JSONObject snap = new JSONObject(getSharedPreferences(STORE, MODE_PRIVATE).getString("dm_backup", "{}"));
             JSONArray mu = new JSONArray(snap.optString("dm_muted", "[]"));
-            for (int i = 0; i < mu.length(); i++) if (sender.equals(mu.optString(i))) return;
+            for (int i = 0; i < mu.length(); i++) if (sender.equals(mu.optString(i))) senderMuted = true;
+            mutedList = mu;
             String nick = new JSONObject(snap.optString("dm_nick", "{}")).optString(sender, "");
             if (!nick.isEmpty()) name = nick;
         } catch (Exception ignored) { }
         String text = "🔒 new message";
+        lastG = ""; lastGn = "";
         try {
             String ct = d.get("ct");
             if (ct != null && !ct.isEmpty()) text = decrypt(d.get("px"), d.get("py"), d.get("iv"), ct);
         } catch (Exception e) {
             text = "🔒 new message";
         }
+        if (!lastG.isEmpty()) {                          // group message: the group's mute switch decides
+            if (mutedList != null) for (int i = 0; i < mutedList.length(); i++) if (("g:" + lastG).equals(mutedList.optString(i))) return;
+            if (!lastGn.isEmpty()) name = lastGn + " · " + name;
+        } else if (senderMuted) return;
         long when = parseTime(d.get("at"));
         show(this, sender, name, text, when);
     }
@@ -129,6 +139,7 @@ public class ChaFcmService extends FirebaseMessagingService {
         String json = new String(c.doFinal(Base64.decode(ct, Base64.DEFAULT)), StandardCharsets.UTF_8);
 
         JSONObject p = new JSONObject(json);
+        lastG = p.optString("g", ""); lastGn = p.optString("gn", "");
         String t = p.optString("t");
         if ("text".equals(t)) return p.optString("text");
         if ("img".equals(t)) return p.optBoolean("sticker") ? "🏷️ sticker" : "📷 photo";

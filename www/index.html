@@ -104,6 +104,14 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .chatrow.sel{background:color-mix(in srgb,var(--blue) 16%,transparent)}
 .chatrow .avatar .tick{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:var(--blue);color:var(--bg);display:grid;place-items:center;font-size:16px;z-index:3}
 .chatrow .who .mut{font-size:15px;color:var(--soft);margin-left:6px}
+.gname{font-size:15px;color:var(--soft2);margin:12px 18px -10px}
+.gmem{display:flex;align-items:center;gap:12px;padding:6px 2px;width:100%;text-align:left;font-size:21px}
+.gmem .avatar{width:42px;height:42px;font-size:22px}
+.gmem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gmem .tag{font-size:14px;color:var(--soft)}
+.gmem .chk{width:26px;height:26px;--r:50%;display:grid;place-items:center;color:var(--blue);font-size:17px;flex:none}
+.glist{max-height:34vh;overflow-y:auto;display:flex;flex-direction:column}
+.gtop{display:flex;align-items:center;gap:14px}
 .archrow{display:flex;align-items:center;gap:14px;padding:10px 4px 12px;width:100%;text-align:left;color:var(--soft2);font-size:20px}
 .archrow svg.ico{width:26px;height:26px;margin:0 14px 0 12px}
 .searchsec{font-size:17px;color:var(--soft);padding:14px 4px 2px}
@@ -283,6 +291,9 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 <section id="list" class="screen hidden">
   <div class="top" id="listTop">
     <h1>Chats</h1>
+    <button class="iconbtn" id="newGroup" aria-label="new group">
+      <svg class="ico" viewBox="0 0 30 30"><circle cx="11" cy="11" r="4.5"/><path d="M3 25 a8 8 0 0 1 16 0 M20 7.5 a4.5 4.5 0 0 1 0 8.5 M22 18 a8 8 0 0 1 6 7"/></svg>
+    </button>
     <button class="iconbtn" id="meAv" aria-label="my profile"></button>
     <button class="iconbtn" id="openSettings" aria-label="settings">
       <svg class="ico" viewBox="0 0 30 30"><circle cx="15" cy="15" r="4"/><path d="M15 3v4M15 23v4M3 15h4M23 15h4M6.5 6.5l3 3M20.5 20.5l3 3M6.5 23.5l3-3M20.5 9.5l3-3"/></svg>
@@ -598,7 +609,7 @@ async function getProfile(id){
   return data;
 }
 async function loadProfiles(ids){
-  const need = ids.filter(i=>!profiles[i]); if(!need.length) return;
+  const need = ids.filter(i=>i && !isGroup(i) && !profiles[i]); if(!need.length) return;
   const {data} = await sb.from('profiles').select('*').in('id', need);
   (data||[]).forEach(p=>profiles[p.id]=p);
 }
@@ -658,6 +669,7 @@ async function startApp(){
   if(error) toast(error.message);
   const hid = new Set(LS.get('dm_hidden_'+me) || []);
   (data||[]).forEach(m=>{ if(!hid.has(m.id) && !isCleared(m)) msgs.set(m.id, m); });
+  await loadGroups();
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
   await Promise.all([...msgs.values()].map(decryptMsg));
   // anything that reached us while offline is now "delivered"
@@ -668,6 +680,8 @@ async function startApp(){
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${me}`}, p=>onRowUpdate(p.new))
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'messages', filter:`recipient=eq.${me}`}, p=>onRowUpdate(p.new))
     .on('postgres_changes', {event:'DELETE', schema:'public', table:'messages'}, p=>{ if(p.old && p.old.id) dropMsg(p.old.id); })
+    .on('postgres_changes', {event:'*', schema:'public', table:'group_members'}, () => groupsChanged())
+    .on('postgres_changes', {event:'*', schema:'public', table:'groups'}, () => groupsChanged())
     .on('postgres_changes', {event:'INSERT', schema:'public', table:'calls', filter:`callee=eq.${me}`}, p=>onCallRow(p.new))
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'calls', filter:`caller=eq.${me}`}, p=>onCallUpdate(p.new))
     .on('postgres_changes', {event:'UPDATE', schema:'public', table:'calls', filter:`callee=eq.${me}`}, p=>onCallUpdate(p.new))
@@ -714,38 +728,45 @@ async function onIncoming(m){
   await getProfile(m.sender);
   msgs.set(m.id, m);
   await decryptMsg(m);
+  const th = threadOf(m), gg = (plain[m.id]||{}).g;
+  if(gg && !groups.has(gg)) await loadGroups();
   const t = nowIso();
-  if(openPeer===m.sender && document.visibilityState==='visible'){
+  if(openPeer===th && document.visibilityState==='visible'){
     m.delivered_at = m.read_at = t;
     sb.from('messages').update({delivered_at:t, read_at:t}).eq('id', m.id).then(()=>{});
   }else{
     m.delivered_at = t;
     sb.from('messages').update({delivered_at:t}).eq('id', m.id).then(()=>{});
   }
-  refresh(m.sender);
+  refresh(th);
 }
 /* ---------------- deleting ---------------- */
 function dropMsg(id){
   const m = msgs.get(id); if(!m) return;
+  const th = threadOf(m);
   msgs.delete(id);
   delete rx[id];
   if(typeof selMode!=='undefined' && selMode){ sel.delete(id); if(!sel.size) exitSel(); else paintSel(); }
   if(blobUrls[id]){ if(playingId===id) stopAudio(); URL.revokeObjectURL(blobUrls[id]); delete blobUrls[id]; }
   delete plain[id];
-  refresh(peerOf(m));
+  refresh(th);
+}
+function siblings(m){                         // one group message = one row per member
+  const gm = (plain[m.id]||{}).gm;
+  return gm && m.sender===me ? [...msgs.values()].filter(x => x.sender===me && (plain[x.id]||{}).gm===gm) : [m];
 }
 function hideForMe(m){
   const h = LS.get('dm_hidden_'+me) || [];
-  h.push(m.id); LS.set('dm_hidden_'+me, h.slice(-5000));
+  siblings(m).forEach(x => h.push(x.id)); LS.set('dm_hidden_'+me, h.slice(-5000));
   Native.backup();
-  dropMsg(m.id);
+  siblings(m).forEach(x => dropMsg(x.id));
 }
 async function deleteForEveryone(m){
-  const p = plain[m.id] || {};
-  const {error} = await sb.from('messages').delete().eq('id', m.id).eq('sender', me);
+  const p = plain[m.id] || {}, sibs = siblings(m);
+  const {error} = await sb.from('messages').delete().in('id', sibs.map(x=>x.id)).eq('sender', me);
   if(error){ toast('couldn\'t delete: '+error.message); return; }
   if(p.path) sb.storage.from('media').remove([p.path]).then(()=>{});
-  dropMsg(m.id);
+  sibs.forEach(x => dropMsg(x.id));
 }
 /* ---------------- reactions ----------------
    Each message row has two encrypted slots, react_sender / react_recipient ("iv.ciphertext"),
@@ -773,10 +794,10 @@ async function react(m, emoji){                  // same emoji again takes it ba
   const next = myReact(m) === emoji ? null : emoji;
   let val = null;
   if(next){ const {iv, ct} = await seal(peerOf(m), enc.encode(JSON.stringify({e: next}))); val = iv + '.' + b64(ct); }
-  m[col] = val; rx[m.id] = {...before.rx, [key]: next}; refresh(peerOf(m));
+  m[col] = val; rx[m.id] = {...before.rx, [key]: next}; refresh(threadOf(m));
   sb.from('messages').update({[col]: val}).eq('id', m.id).then(({error}) => {
     if(!error) return;
-    m[col] = before.val; rx[m.id] = before.rx; refresh(peerOf(m));
+    m[col] = before.val; rx[m.id] = before.rx; refresh(threadOf(m));
     toast(/permission|column|schema/i.test(error.message) ? 'run supabase_edit.sql in Supabase first' : 'couldn\'t react: ' + error.message);
   });
   return next;
@@ -864,14 +885,14 @@ function msgMenu(m, b){
   b.classList.add('picked');
   if(navigator.vibrate) navigator.vibrate(18);
   const s = sheet((c, close) => {
-    if(!m.pending) c.append(reactBar(m, close));
+    if(!m.pending && !p.g) c.append(reactBar(m, close));
     const menu = el('div','menu');
     const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : '🔒 message';
     menu.append(el('div','quote', q));
     const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
     if(p.t==='text') item('copy', () => { navigator.clipboard.writeText(p.text).then(()=>toast('copied'), ()=>toast('couldn\'t copy')); });
     if(p.t==='img' && p.sticker && blobUrls[m.id]) item('add to my stickers', () => saveSticker(m, p));
-    if(canEdit(m, p)) item('edit', () => startEdit(m));
+    if(canEdit(m, p) && !p.g) item('edit', () => startEdit(m));
     item('select', () => enterSel(m.id));
     item('delete for me', () => hideForMe(m), 'danger');
     if(m.sender===me) item('delete for everyone', () => deleteForEveryone(m), 'danger');
@@ -904,7 +925,7 @@ async function onRowUpdate(n){          // read receipts AND edited messages
   if(n.react_sender !== old.react_sender || n.react_recipient !== old.react_recipient){
     old.react_sender = n.react_sender; old.react_recipient = n.react_recipient; await decryptReacts(old);
   }
-  refresh(peerOf(old));
+  refresh(threadOf(old));
 }
 function refresh(peer){
   if(openPeer && openPeer===peer) renderChat(); else if(!openPeer) renderList();
@@ -916,7 +937,7 @@ function nameOf(id){ const n = nicks()[id]; return n || (profiles[id] ? profiles
 const muted = () => new Set(LS.get('dm_muted') || []);
 const archived = () => new Set(LS.get('dm_arch') || []);
 const clearedAt = () => LS.get('dm_cleared_'+me) || {};
-function isCleared(m){ const c = clearedAt()[peerOf(m)]; return !!(c && m.created_at <= c); }
+function isCleared(m){ const c = clearedAt()[threadOf(m)]; return !!(c && m.created_at <= c); }
 function savePref(k, v){ LS.set(k, v); Native.backup(); }   // backup = also visible to the notification service
 let showArch = false;
 
@@ -924,8 +945,9 @@ let showArch = false;
 function threads(){
   const by = {};
   contacts().forEach(id=>by[id]={peer:id, last:null, unread:0});
+  for(const g of groups.values()) by['g:'+g.id] = {peer:'g:'+g.id, last:null, unread:0};
   for(const m of msgs.values()){
-    const p = peerOf(m);
+    const p = threadOf(m);
     const t = by[p] || (by[p]={peer:p, last:null, unread:0});
     t.last = m;
     if(m.recipient===me && !m.read_at) t.unread++;
@@ -936,7 +958,7 @@ function threads(){
 function previewOf(m){
   if(!m) return 'say hi :)';
   const p = plain[m.id] || {};
-  const mine = m.sender===me ? 'you: ' : '';
+  const mine = m.sender===me ? 'you: ' : (p.g ? nameOf(m.sender)+': ' : '');
   if(p.t==='text') return mine + p.text;
   if(p.t==='img') return mine + (p.sticker ? '🏷️ sticker' : '📷 photo');
   if(p.t==='voice') return mine + '🎤 voice note';
@@ -1032,7 +1054,7 @@ function clearChats(ids){
   const c = clearedAt(), now = nowIso();
   ids.forEach(p => { c[p] = now; });
   savePref('dm_cleared_'+me, c);
-  for(const m of [...msgs.values()]) if(ids.includes(peerOf(m))){ msgs.delete(m.id); delete plain[m.id]; }
+  for(const m of [...msgs.values()]) if(ids.includes(threadOf(m))){ msgs.delete(m.id); delete plain[m.id]; }
 }
 function setNickname(peer){
   sheet((c, close) => {
@@ -1054,7 +1076,7 @@ $('#lsMore').onclick = () => {
     menu.append(el('div','quote', ids.length===1 ? nameOf(ids[0]) : ids.length+' chats'));
     const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
     if(ids.length===1) item(nicks()[ids[0]] ? 'change nickname' : 'add nickname', () => setNickname(ids[0]));
-    if(typeof newGroupFrom === 'function') item('make a group with '+(ids.length===1 ? 'them' : 'these'), () => newGroupFrom(ids));
+    if(ids.every(p => !isGroup(p))) item('make a group with '+(ids.length===1 ? 'them' : 'these'), () => groupSheet(ids));
     item('clear chat', () => sheet((c2, close2) => {
       c2.append(el('h3','','clear '+(ids.length===1 ? 'this chat' : ids.length+' chats')+'?'));
       c2.append(el('p','hint','Messages disappear from this phone only. The other person still has them.'));
@@ -1084,11 +1106,11 @@ function openChat(peer){
   if(lsMode) exitListSel();
   if(openPeer!==peer){ exitSel(); clearEdit(true); }
   if(replyTo && replyTo.peer!==peer) clearReply();
-  openPeer = peer; addContact(peer);
+  openPeer = peer; if(!isGroup(peer)) addContact(peer);
   const p = profiles[peer];
   paintPeer();
   show('chat');
-  sb.from('profiles').select('*').eq('id', peer).maybeSingle().then(({data})=>{   // pick up a new profile picture
+  if(!isGroup(peer)) sb.from('profiles').select('*').eq('id', peer).maybeSingle().then(({data})=>{   // pick up a new profile picture
     if(data){ profiles[peer] = data; if(openPeer===peer) paintPeer(); }
   });
   renderChat(true);
@@ -1097,12 +1119,13 @@ function openChat(peer){
 function paintPeer(){
   const p = profiles[openPeer]; if(!p) return;
   $('#peerAv').innerHTML=''; $('#peerAv').append(avatarEl(p,'sm'));
-  $('#peerName').innerHTML=''; $('#peerName').append(nameOf(openPeer), el('small','','🔒 end-to-end encrypted'));
+  $('#peerName').innerHTML=''; $('#peerName').append(nameOf(openPeer), el('small','', isGroup(openPeer) ? ((groups.get(gid(openPeer))||{members:[]}).members.length+' members · 🔒 end-to-end encrypted') : '🔒 end-to-end encrypted'));
+  $('#callA').classList.toggle('hidden', isGroup(openPeer)); $('#callV').classList.toggle('hidden', isGroup(openPeer));
 }
 function markRead(){
   if(!openPeer || document.visibilityState!=='visible') return;
   const t = nowIso(), ids=[];
-  for(const m of msgs.values()) if(m.sender===openPeer && m.recipient===me && !m.read_at){ m.read_at=t; m.delivered_at=m.delivered_at||t; ids.push(m.id); }
+  for(const m of msgs.values()) if(threadOf(m)===openPeer && m.recipient===me && !m.read_at){ m.read_at=t; m.delivered_at=m.delivered_at||t; ids.push(m.id); }
   if(ids.length) sb.from('messages').update({read_at:t}).in('id', ids).then(()=>{});
 }
 document.addEventListener('visibilitychange', markRead);
@@ -1114,12 +1137,17 @@ function renderChat(forceBottom){
   const box = $('#msgs');
   const nearBottom = forceBottom || box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   box.innerHTML='';
-  const list = [...msgs.values()].filter(m=>peerOf(m)===openPeer).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  let list = [...msgs.values()].filter(m=>threadOf(m)===openPeer).sort((a,b)=>a.created_at.localeCompare(b.created_at));
   let lastDay = '', lastOut = null;
+  const grp = isGroup(openPeer);
+  if(grp){ const seen = new Set(); list = list.filter(m => { if(m.sender!==me) return true; const k = (plain[m.id]||{}).gm || m.id; if(seen.has(k)) return false; seen.add(k); return true; }); }
   for(const m of list) if(m.sender===me) lastOut = m;
+  let prevSender = null;
   for(const m of list){
     const day = fmtDay(m.created_at);
-    if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; }
+    if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; prevSender = null; }
+    if(grp && m.sender!==me && m.sender!==prevSender) box.append(el('div','gname', nameOf(m.sender)));
+    prevSender = m.sender;
     const row = el('div','row '+(m.sender===me?'out':'in')); row.dataset.id = m.id;
     if(sel.has(m.id)) row.classList.add('sel');
     const bub = bubbleFor(m);
@@ -1128,7 +1156,8 @@ function renderChat(forceBottom){
     if(!m.pending) swipeRow(row, bub, m);
     box.append(row);
     if(m===lastOut){
-      const s = m.pending ? 'Sending…' : m.read_at ? 'Read' : m.delivered_at ? 'Delivered' : 'Sent';
+      const rs = grp ? siblings(m) : [m];
+      const s = m.pending ? 'Sending…' : rs.every(x=>x.read_at) ? 'Read' : rs.every(x=>x.delivered_at) ? 'Delivered' : 'Sent';
       box.append(el('div','status',s));
     }
   }
@@ -1145,7 +1174,7 @@ function bubbleFor(m){
     if(blobUrls[m.id]){ const img=el('img'); img.src=blobUrls[m.id]; if(!p.sticker) img.onclick=()=>viewImage(blobUrls[m.id]); b.append(img); }
     else{
       const ph = el('div','imgph','unlocking photo…'); ph.style.aspectRatio = `${p.w||4}/${p.h||3}`; b.append(ph);
-      if(!m.pending) getMedia(m,p).then(()=>{ if(openPeer===peerOf(m)) renderChat(); }).catch(()=>ph.textContent='couldn\'t load photo');
+      if(!m.pending) getMedia(m,p).then(()=>{ if(openPeer===threadOf(m)) renderChat(); }).catch(()=>ph.textContent='couldn\'t load photo');
     }
   }
   else if(p.t==='voice'){ b.classList.add('media'); b.append(voiceEl(m,p)); }
@@ -1161,7 +1190,10 @@ async function getMedia(m, p){
   if(blobUrls[m.id]) return blobUrls[m.id];
   const {data, error} = await sb.storage.from('media').download(p.path);
   if(error) throw error;
-  const bytes = await open_(peerOf(m), p.fiv, await data.arrayBuffer());
+  let bytes;
+  if(p.fk){ const k = await crypto.subtle.importKey('raw', unb64(p.fk), 'AES-GCM', false, ['decrypt']);
+    bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(p.fiv)}, k, await data.arrayBuffer()); }
+  else bytes = await open_(peerOf(m), p.fiv, await data.arrayBuffer());
   return blobUrls[m.id] = URL.createObjectURL(new Blob([bytes], {type:p.mime}));
 }
 
@@ -1205,7 +1237,7 @@ function whoName(id){ return id===me ? 'you' : (profiles[id] ? nameOf(id) : 'the
 function setReply(m){
   if(editing) clearEdit(true);
   const p = plain[m.id]; if(!p || p.t==='locked') return;
-  replyTo = {peer: peerOf(m), id: m.id, q: shortQuote(p), s: m.sender};
+  replyTo = {peer: threadOf(m), id: m.id, q: shortQuote(p), s: m.sender};
   const t = $('#replyTxt'); t.innerHTML = '';
   t.append(el('small','', 'replying to '+whoName(m.sender)), document.createTextNode(replyTo.q));
   $('#replyBar').classList.remove('hidden');
@@ -1268,23 +1300,45 @@ function swipeRow(row, b, m){
 
 async function sendPayload(peer, payload, localBlob){
   if(replyTo && replyTo.peer===peer){ payload.re = {id:replyTo.id, q:replyTo.q, s:replyTo.s}; clearReply(); }
+  const grp = isGroup(peer) ? groups.get(gid(peer)) : null;
+  if(isGroup(peer) && !grp){ toast('this group isn\'t available'); return; }
+  if(grp){ payload.g = grp.id; payload.gm = crypto.randomUUID(); payload.gn = grp.name; }
   const tempId = 'tmp-'+crypto.randomUUID();
   const temp = {id:tempId, sender:me, recipient:peer, created_at:nowIso(), pending:true};
   msgs.set(tempId, temp); plain[tempId]=payload; if(localBlob) blobUrls[tempId]=localBlob;
   renderChat(true);
   try{
-    if(payload._upload){
+    if(payload._upload && grp){                 // group: one random file key, shared inside each member's own encrypted copy
+      const k = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt']);
+      const fiv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv:fiv}, k, payload._upload);
+      const path = `${me}/${crypto.randomUUID()}`;
+      const up = await sb.storage.from('media').upload(path, new Blob([ct]), {contentType:'application/octet-stream'});
+      if(up.error) throw up.error;
+      delete payload._upload; payload.path = path; payload.fiv = b64(fiv); payload.fk = b64(await crypto.subtle.exportKey('raw', k));
+    } else if(payload._upload){
       const {iv, ct} = await seal(peer, payload._upload);
       const path = `${me}/${crypto.randomUUID()}`;
       const up = await sb.storage.from('media').upload(path, new Blob([ct]), {contentType:'application/octet-stream'});
       if(up.error) throw up.error;
       delete payload._upload; payload.path = path; payload.fiv = iv;
     }
-    const {iv, ct} = await seal(peer, enc.encode(JSON.stringify(payload)));
-    const {data, error} = await sb.from('messages').insert({sender:me, recipient:peer, iv, ciphertext:b64(ct)}).select().single();
-    if(error) throw error;
-    msgs.delete(tempId); msgs.set(data.id, data); plain[data.id]=payload;
-    if(localBlob) blobUrls[data.id]=localBlob;
+    if(grp){
+      const others = grp.members.filter(u => u !== me);
+      if(!others.length) throw new Error('nobody else is in this group yet');
+      const rows = [];
+      for(const u of others){ await getProfile(u); const {iv, ct} = await seal(u, enc.encode(JSON.stringify(payload))); rows.push({sender:me, recipient:u, iv, ciphertext:b64(ct)}); }
+      const {data, error} = await sb.from('messages').insert(rows).select();
+      if(error) throw error;
+      msgs.delete(tempId);
+      data.forEach(r => { msgs.set(r.id, r); plain[r.id] = payload; if(localBlob) blobUrls[r.id] = localBlob; });
+    } else {
+      const {iv, ct} = await seal(peer, enc.encode(JSON.stringify(payload)));
+      const {data, error} = await sb.from('messages').insert({sender:me, recipient:peer, iv, ciphertext:b64(ct)}).select().single();
+      if(error) throw error;
+      msgs.delete(tempId); msgs.set(data.id, data); plain[data.id]=payload;
+      if(localBlob) blobUrls[data.id]=localBlob;
+    }
   }catch(e){
     msgs.delete(tempId); toast('didn\'t send: '+(e.message||e));
   }
@@ -1678,7 +1732,7 @@ async function commitEdit(text){
     if(error) throw error;
     m.iv = data.iv; m.ciphertext = data.ciphertext; m.edited_at = data.edited_at || nowIso();
     plain[m.id] = payload;
-    clearEdit(true); refresh(peerOf(m));
+    clearEdit(true); refresh(threadOf(m));
   }catch(e){
     const msg = e.message || String(e);
     toast(/window/i.test(msg) ? 'too late to edit (15 min)'
@@ -2155,6 +2209,182 @@ async function checkRinging(){
   const {data} = await sb.from('calls').select('*').eq('callee', me).eq('status','ringing').gt('created_at', since).order('created_at', {ascending:false}).limit(1);
   if(data && data[0]) onCallRow(data[0]);
 }
+
+
+/* ---------------- groups ----------------
+   A group message is sent once per member, each copy locked with that member's own chat key
+   (same crypto as 1:1). Members/name/picture live in the groups tables. */
+const groups = new Map();
+const isGroup = p => typeof p === 'string' && p.startsWith('g:');
+const gid = p => p.slice(2);
+function threadOf(m){ const p = plain[m.id]; return p && p.g ? 'g:'+p.g : peerOf(m); }
+async function loadGroups(){
+  const {data:gs, error} = await sb.from('groups').select('*');
+  if(error){ console.warn('groups', error.message); return; }
+  const {data:ms} = await sb.from('group_members').select('*');
+  const now = new Set(); (gs||[]).forEach(g => now.add(g.id));
+  for(const id of [...groups.keys()]) if(!now.has(id)){ groups.delete(id); delete profiles['g:'+id]; }
+  (gs||[]).forEach(g => groups.set(g.id, {...g, members:[]}));
+  (ms||[]).forEach(r => { const g = groups.get(r.group_id); if(g) g.members.push(r.user_id); });
+  await loadProfiles([...new Set([...groups.values()].flatMap(g => g.members))]);
+  for(const g of groups.values()) profiles['g:'+g.id] = {id:'g:'+g.id, username:g.name, avatar:g.avatar, isGroup:true};
+}
+let gTimer = null;
+function groupsChanged(){
+  clearTimeout(gTimer);
+  gTimer = setTimeout(async () => {
+    await loadGroups();
+    if(openPeer && isGroup(openPeer) && !groups.has(gid(openPeer))){ toast('you\'re no longer in that group'); $('#back').click(); }
+    else if(openPeer && isGroup(openPeer)){ paintPeer(); }
+    else if(!openPeer) renderList();
+  }, 400);
+}
+function memberRow(uid, extra){
+  const p = profiles[uid] || {username:'…', id:uid};
+  const r = el('button','gmem'); r.append(avatarEl(p));
+  r.append(el('div','nm', uid===me ? 'you' : nameOf(uid)));
+  if(extra) r.append(extra);
+  return r;
+}
+function groupSheet(pre){
+  const picked = new Set(pre || []);
+  let avatar = null;
+  const cand = new Map();
+  threads().filter(t => !isGroup(t.peer)).forEach(t => cand.set(t.peer, profiles[t.peer]));
+  picked.forEach(id => { if(profiles[id]) cand.set(id, profiles[id]); });
+  sheet((c, close) => {
+    c.append(el('h3','','new group'));
+    const top = el('div','gtop');
+    const av = el('button','avatar doodle lg','＋'); av.style.color='var(--soft)';
+    const file = el('input'); file.type='file'; file.accept='image/*'; file.hidden = true;
+    av.onclick = () => file.click();
+    file.onchange = async () => { const f = file.files[0]; if(!f) return;
+      try{ const {c:cv} = await prepImage(f, 256, 0.8, true); avatar = cv.toDataURL('image/jpeg', 0.8); av.textContent=''; av.append(Object.assign(el('img'),{src:avatar})); }catch{ toast('couldn\'t read that image'); } };
+    const f = el('label','field doodle'); f.style.flex='1'; const nm = el('input'); nm.placeholder='group name'; nm.maxLength = 40; f.append(nm);
+    top.append(av, f, file); c.append(top);
+    const add = el('label','field doodle'); const ai = el('input'); ai.placeholder='add someone by username'; ai.autocapitalize='off'; add.append(ai);
+    const list = el('div','glist');
+    const err = el('div','err');
+    const paint = () => {
+      list.innerHTML = '';
+      for(const [id,p] of cand){
+        const chk = el('span','chk doodle', picked.has(id) ? '✓' : '');
+        const r = memberRow(id, chk); r.onclick = () => { if(picked.has(id)) picked.delete(id); else picked.add(id); paint(); };
+        list.append(r);
+      }
+      if(!cand.size) list.append(el('div','hint','no chats yet: add people by username below'));
+    };
+    ai.onkeydown = async e => { if(e.key!=='Enter') return; const u = ai.value.trim().toLowerCase().replace(/^@/,''); if(!u) return;
+      const {data} = await sb.from('profiles').select('*').eq('username', u).maybeSingle();
+      if(!data){ err.textContent = 'nobody with that name'; return; } if(data.id===me){ err.textContent='that\'s you :)'; return; }
+      err.textContent=''; profiles[data.id] = data; cand.set(data.id, data); picked.add(data.id); ai.value=''; paint(); };
+    c.append(list, add, err);
+    const go = el('button','btn blue doodle','create group');
+    go.onclick = async () => {
+      const name = nm.value.trim(); if(!name){ err.textContent = 'give the group a name'; return; }
+      if(!picked.size){ err.textContent = 'pick at least one person'; return; }
+      go.disabled = true;
+      try{
+        const {data:g, error} = await sb.from('groups').insert({name, avatar, owner:me}).select().single();
+        if(error) throw error;
+        const {error:e2} = await sb.from('group_members').insert([me, ...picked].map(u => ({group_id:g.id, user_id:u})));
+        if(e2) throw e2;
+        await loadGroups(); close(); exitListSel(); openChat('g:'+g.id);
+      }catch(e){ go.disabled = false; err.textContent = /relation|schema cache|does not exist/.test(e.message) ? 'run supabase_groups.sql in Supabase first' : e.message; }
+    };
+    c.append(go); paint();
+  });
+}
+$('#newGroup').onclick = () => groupSheet([]);
+
+function groupInfo(){
+  const g = groups.get(gid(openPeer)); if(!g) return;
+  const owner = g.owner === me;
+  sheet((c, close) => {
+    const top = el('div','gtop');
+    const av = avatarEl(profiles['g:'+g.id], 'lg');
+    top.append(av);
+    const nmw = el('div',''); nmw.style.flex='1';
+    nmw.append(el('h3','',g.name), el('div','hint', g.members.length+' members'));
+    top.append(nmw); c.append(top);
+    if(owner){
+      const ed = el('button','btn doodle','edit name or picture');
+      ed.onclick = () => { close(); editGroup(g); }; c.append(ed);
+    }
+    const list = el('div','glist');
+    g.members.forEach(u => {
+      let extra = null;
+      if(u === g.owner) extra = el('span','tag','admin');
+      else if(owner){ extra = el('span','tag','remove'); }
+      const r = memberRow(u, extra);
+      if(owner && u !== me){ r.onclick = () => confirmSheet('remove '+nameOf(u)+'?', 'They won\'t get new messages from this group.', 'remove', async () => {
+        const {error} = await sb.from('group_members').delete().eq('group_id', g.id).eq('user_id', u);
+        if(error) toast(error.message); else { await loadGroups(); paintPeer(); } }); }
+      list.append(r);
+    });
+    c.append(list);
+    if(owner){ const ad = el('button','btn doodle','add people'); ad.onclick = () => { close(); addMembers(g); }; c.append(ad); }
+    const mu = muted(), isM = mu.has('g:'+g.id);
+    const mb = el('button','toggle'); mb.innerHTML = `<span>mute notifications</span><span style="color:var(--blue)">${isM?'on':'off'}</span>`;
+    mb.onclick = () => { const m2 = muted(); if(m2.has('g:'+g.id)) m2.delete('g:'+g.id); else m2.add('g:'+g.id); savePref('dm_muted', [...m2]); close(); groupInfo(); };
+    c.append(mb);
+    const lv = el('button','btn doodle','leave group'); lv.style.color='var(--red)';
+    lv.onclick = () => { close(); confirmSheet('leave "'+g.name+'"?', owner && g.members.length>1 ? 'Another member becomes the admin.' : 'You won\'t get its messages anymore.', 'leave', async () => {
+      try{
+        if(owner && g.members.length > 1){ const nx = g.members.find(u => u !== me); const {error} = await sb.from('groups').update({owner:nx}).eq('id', g.id); if(error) throw error; }
+        const {error} = await sb.from('group_members').delete().eq('group_id', g.id).eq('user_id', me); if(error) throw error;
+        if(owner && g.members.length <= 1) await sb.from('groups').delete().eq('id', g.id);
+        await loadGroups(); $('#back').click();
+      }catch(e){ toast(e.message); } }); };
+    c.append(lv);
+  });
+}
+function confirmSheet(title, hint, label, fn){
+  sheet((c, close) => { c.append(el('h3','',title)); if(hint) c.append(el('p','hint',hint));
+    const ok = el('button','btn doodle',label); ok.style.color='var(--red)'; ok.onclick = () => { close(); fn(); };
+    const no = el('button','btn doodle','cancel'); no.onclick = close; c.append(ok, no); });
+}
+function addMembers(g){
+  const picked = new Set(), cand = new Map();
+  threads().filter(t => !isGroup(t.peer) && !g.members.includes(t.peer)).forEach(t => cand.set(t.peer, profiles[t.peer]));
+  sheet((c, close) => {
+    c.append(el('h3','','add people'));
+    const list = el('div','glist'), err = el('div','err');
+    const paint = () => { list.innerHTML=''; for(const [id] of cand){ const r = memberRow(id, el('span','chk doodle', picked.has(id)?'✓':'')); r.onclick = () => { picked.has(id) ? picked.delete(id) : picked.add(id); paint(); }; list.append(r); } };
+    const add = el('label','field doodle'); const ai = el('input'); ai.placeholder='add someone by username'; ai.autocapitalize='off'; add.append(ai);
+    ai.onkeydown = async e => { if(e.key!=='Enter') return; const u = ai.value.trim().toLowerCase().replace(/^@/,''); if(!u) return;
+      const {data} = await sb.from('profiles').select('*').eq('username', u).maybeSingle();
+      if(!data){ err.textContent='nobody with that name'; return; } if(g.members.includes(data.id)){ err.textContent='already in the group'; return; }
+      err.textContent=''; profiles[data.id]=data; cand.set(data.id,data); picked.add(data.id); ai.value=''; paint(); };
+    const go = el('button','btn blue doodle','add');
+    go.onclick = async () => { if(!picked.size) return;
+      const {error} = await sb.from('group_members').insert([...picked].map(u => ({group_id:g.id, user_id:u})));
+      if(error){ err.textContent = error.message; return; } await loadGroups(); close(); paintPeer(); toast('added'); };
+    c.append(list, add, err, go); paint();
+  });
+}
+function editGroup(g){
+  let avatar = g.avatar;
+  sheet((c, close) => {
+    c.append(el('h3','','edit group'));
+    const top = el('div','gtop');
+    const av = el('button','avatar doodle lg'); if(avatar) av.append(Object.assign(el('img'),{src:avatar})); else { av.textContent = g.name[0]; }
+    const file = el('input'); file.type='file'; file.accept='image/*'; file.hidden = true; av.onclick = () => file.click();
+    file.onchange = async () => { const f = file.files[0]; if(!f) return;
+      try{ const {c:cv} = await prepImage(f, 256, 0.8, true); avatar = cv.toDataURL('image/jpeg', 0.8); av.innerHTML=''; av.append(Object.assign(el('img'),{src:avatar})); }catch{ toast('couldn\'t read that image'); } };
+    const f = el('label','field doodle'); f.style.flex='1'; const nm = el('input'); nm.value = g.name; nm.maxLength = 40; f.append(nm);
+    top.append(av, f, file); c.append(top);
+    const sv = el('button','btn blue doodle','save');
+    sv.onclick = async () => { const name = nm.value.trim(); if(!name) return;
+      const {error} = await sb.from('groups').update({name, avatar}).eq('id', g.id);
+      if(error){ toast(error.message); return; } await loadGroups(); close(); paintPeer(); toast('saved'); };
+    c.append(sv);
+  });
+}
+{ const oldAv = $('#peerAv').onclick, oldNm = $('#peerName').onclick, oldLk = $('#peerLock').onclick;
+  $('#peerAv').onclick   = e => isGroup(openPeer) ? groupInfo() : (oldAv && oldAv.call(e.currentTarget, e));
+  $('#peerName').onclick = e => isGroup(openPeer) ? groupInfo() : (oldNm && oldNm.call(e.currentTarget, e));
+  $('#peerLock').onclick = e => isGroup(openPeer) ? groupInfo() : (oldLk && oldLk.call(e.currentTarget, e)); }
 
 /* ---------------- Android back button + lifecycle ---------------- */
 if(Native.on){
