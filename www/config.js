@@ -5,5 +5,5 @@ window.DOODLE_CONFIG = {
   key: "sb_publishable_KgH6G8q9UiPMI7YOQDk9RA_2EQjrHFi",
   // Call relay (metered.ca free TURN). App name = the part before ".metered.live".
   turnApp: "chachachat",
-  turnKey: "6b14d4b47736ca8c200fcd2f"
+  turnKey: "b676ff3c3a769d991e97e8ae8563c361d257"
 };
