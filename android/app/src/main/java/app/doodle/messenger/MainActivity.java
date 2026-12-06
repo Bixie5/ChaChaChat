@@ -21,6 +21,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CallPlugin.class);
         registerPlugin(GDrivePlugin.class);
         super.onCreate(savedInstanceState);
+        // the app is drawn in dp; phone-wide font-size settings must not stretch the layout
+        try { getBridge().getWebView().getSettings().setTextZoom(100); } catch (Exception ignored) { }
         ChaFcmService.ensureChannel(this);
         CallNotifier.ensureChannels(this);
 

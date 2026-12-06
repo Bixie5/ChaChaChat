@@ -24,7 +24,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 img{-webkit-user-drag:none;user-drag:none}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%;margin:0;height:100%;background:var(--bg);color:var(--ink);
   font-family:"Patrick Hand","Comic Sans MS",cursive;font-size:20px;overscroll-behavior:none}
 button,input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0}
 button{cursor:pointer}
@@ -178,7 +178,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .voice .t{font-size:17px;min-width:36px}
 
 /* composer */
-.composer{display:flex;align-items:flex-end;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+.composer{display:flex;align-items:flex-end;gap:6px;padding:8px 10px 10px}
 .composer .box{flex:1;--r:24px;padding:8px 16px;min-height:48px;display:flex;align-items:center}
 .composer textarea{width:100%;resize:none;font-size:calc(22px * var(--fs));line-height:1.2;max-height:140px;padding:0}
 .rec{flex:1;display:flex;align-items:center;gap:10px;color:var(--red);font-size:22px;padding:0 8px;min-height:48px}
@@ -234,7 +234,8 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .pat-lines #msgs{background-image:repeating-linear-gradient(transparent 0 31px,color-mix(in srgb,var(--ink) 11%,transparent) 31px 33px)}
 /* reactions */
 .rxbar{display:flex;gap:2px;justify-content:space-between;align-items:center;padding:4px 6px;--r:32px}
-.rxbar button{width:46px;height:46px;border-radius:50%;font-size:28px;display:grid;place-items:center;color:var(--ink)}
+.rxbar button{flex:1 1 0;min-width:0;max-width:46px;aspect-ratio:1;border-radius:50%;font-size:28px;display:grid;place-items:center;color:var(--ink)}
+.rxbar button svg.ico{width:26px;height:26px}
 .rxbar button.mine{background:color-mix(in srgb,var(--blue) 20%,transparent)}
 .bubble .rx{position:absolute;bottom:-18px;--r:16px;border-radius:15px;padding:0 9px;height:30px;display:flex;align-items:center;gap:4px;font-size:18px;background:var(--paper);color:var(--ink);z-index:2;cursor:pointer;white-space:nowrap}
 .row.out .bubble .rx{left:14px}
@@ -876,10 +877,11 @@ function pickEmoji(cb, title){                   // opens the keyboard; the firs
     setTimeout(() => i.focus(), 120);
   });
 }
+const PLUS = '<svg class="ico" viewBox="0 0 30 30"><path d="M15 6.5v17M6.5 15h17"/></svg>';
 function reactBar(m, close){
   const bar = el('div','rxbar doodle'), mine = myReact(m);
   reactCfg.quick.forEach(e => { const x = el('button', e===mine ? 'mine' : '', e); x.onclick = () => { close(); react(m, e); }; bar.append(x); });
-  const more = el('button','','＋'); more.setAttribute('aria-label','more reactions');
+  const more = el('button',''); more.innerHTML = PLUS; more.setAttribute('aria-label','more reactions');
   more.onclick = () => { close(); pickEmoji(e => react(m, e)); };
   bar.append(more); return bar;
 }
@@ -1723,7 +1725,7 @@ async function renderStickers(){
   };
   tab('recent', '🕘', 'recent');
   packs.forEach(pk => { const i = el('img'), u = URL.createObjectURL(pk.tray); stkUrls.push(u); i.src = u; tab(pk.id, i, pk.title); });
-  const plus = el('button','stk-tab','＋'); plus.setAttribute('aria-label','add stickers'); plus.onclick = openAddStickers; tabs.append(plus);
+  const plus = el('button','stk-tab'); plus.innerHTML = PLUS; plus.setAttribute('aria-label','add stickers'); plus.onclick = openAddStickers; tabs.append(plus);
   let list = [], title = '';
   if(stkTab === 'recent'){
     const by = new Map((await SDB.allStickers()).map(x => [x.id, x]));
@@ -1735,7 +1737,7 @@ async function renderStickers(){
   head.innerHTML = ''; head.append(el('span','',title));
   if(stkTab !== 'recent'){ const d = el('button','','delete pack'); d.style.color = 'var(--red)'; d.onclick = () => confirmDeletePack(stkTab, title); head.append(d); }
   grid.innerHTML = '';
-  if(!list.length) grid.append(el('div','stk-empty', stkTab==='recent' ? (packs.length ? 'stickers you send show up here' : 'no stickers yet. tap ＋ to add a pack') : 'this pack is empty'));
+  if(!list.length) grid.append(el('div','stk-empty', stkTab==='recent' ? (packs.length ? 'stickers you send show up here' : 'no stickers yet. tap + to add a pack') : 'this pack is empty'));
   list.forEach(st => {
     const b = el('button'), i = el('img'), u = URL.createObjectURL(st.blob); stkUrls.push(u); i.src = u; b.append(i);
     holdTap(b, () => sendSticker(st), () => sheet((c, close) => {
@@ -2575,7 +2577,7 @@ function groupSheet(pre){
   sheet((c, close) => {
     c.append(el('h3','','new group'));
     const top = el('div','gtop');
-    const av = el('button','avatar doodle lg','＋'); av.style.color='var(--soft)';
+    const av = el('button','avatar doodle lg'); av.innerHTML = PLUS; av.style.color='var(--soft)';
     const file = el('input'); file.type='file'; file.accept='image/*'; file.hidden = true;
     av.onclick = () => file.click();
     file.onchange = async () => { const f = file.files[0]; if(!f) return;
