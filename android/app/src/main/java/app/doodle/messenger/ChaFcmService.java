@@ -58,7 +58,10 @@ public class ChaFcmService extends FirebaseMessagingService {
     @Override
     public void onMessageReceived(RemoteMessage rm) {
         Map<String, String> d = rm.getData();
-        if (d == null || d.get("sender") == null) return;
+        if (d == null) return;
+        String type = d.get("type");
+        if ("call".equals(type) || "call_end".equals(type)) { onCall(d, type); return; }
+        if (d.get("sender") == null) return;
         if (MainActivity.inForeground) return;           // app is open: it shows the message itself
 
         String sender = d.get("sender");
@@ -72,6 +75,24 @@ public class ChaFcmService extends FirebaseMessagingService {
         }
         long when = parseTime(d.get("at"));
         show(this, sender, name, text, when);
+    }
+
+    /* ---------- calls ---------- */
+    private void onCall(Map<String, String> d, String type) {
+        String id = d.get("call_id");
+        if (id == null) return;
+        String name = d.get("name") != null ? d.get("name") : "someone";
+        if ("call".equals(type)) {
+            if (MainActivity.inForeground) return;       // the open app shows its own incoming-call screen
+            CallNotifier.ring(this, id, d.get("caller"), name, d.get("media"));
+        } else {
+            CallNotifier.cancel(this, id);
+            String st = d.get("status");
+            boolean answered = d.get("answered") != null && !d.get("answered").isEmpty();
+            if (!answered && ("missed".equals(st) || "ended".equals(st) || "busy".equals(st))) {
+                CallNotifier.missed(this, id, d.get("caller"), name, d.get("media"));
+            }
+        }
     }
 
     /* ---------- crypto: mirrors the WebCrypto code in index.html ---------- */

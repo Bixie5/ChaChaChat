@@ -18,8 +18,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(CallPlugin.class);
         super.onCreate(savedInstanceState);
         ChaFcmService.ensureChannel(this);
+        CallNotifier.ensureChannels(this);
 
         if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -49,6 +51,23 @@ public class MainActivity extends BridgeActivity {
     /** Notification tapped: leave the chat id for the web app to open. */
     private void handleOpen(Intent intent) {
         if (intent == null) return;
+        String callId = intent.getStringExtra("call_id");
+        if (callId != null) {
+            String act = intent.getStringExtra("call_act");
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("id", callId);
+                o.put("act", act);
+                o.put("at", System.currentTimeMillis());
+                getSharedPreferences(ChaFcmService.STORE, MODE_PRIVATE).edit().putString("call_action", o.toString()).apply();
+            } catch (Exception ignored) { }
+            if (!"show".equals(act)) CallNotifier.cancel(this, callId);
+            if (!"decline".equals(act) && Build.VERSION.SDK_INT >= 27) {   // show over the lock screen
+                setShowWhenLocked(true);
+                setTurnScreenOn(true);
+            }
+            intent.removeExtra("call_id");
+        }
         String peer = intent.getStringExtra("open_peer");
         if (peer != null) {
             getSharedPreferences(ChaFcmService.STORE, MODE_PRIVATE).edit().putString("open_peer", peer).apply();
