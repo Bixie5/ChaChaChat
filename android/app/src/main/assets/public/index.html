@@ -151,6 +151,10 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
   display:grid;place-items:center;color:var(--blue);background:var(--paper)}
 
 /* messages */
+.calllog{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px auto;padding:4px 14px;font-size:17px;color:var(--soft);max-width:92%}
+.calllog svg.ico{width:20px;height:20px;flex:none}
+.calllog small{font-size:14px;opacity:.8}
+.calllog.bad{color:var(--red)}
 .daysep{text-align:center;color:var(--soft);font-size:16px;margin:18px 0 6px}
 .row{display:flex;margin:16px 0 4px;padding:0 12px}
 .row.out{justify-content:flex-end}
@@ -765,7 +769,7 @@ async function startApp(){
   await loadGroups();
   await loadProfiles([...new Set([...msgs.values()].map(peerOf).concat(contacts()))]);
   setTimeout(refreshProfiles, 1500);
-  subscribeGCalls(); loadActiveGCalls();
+  subscribeGCalls(); loadActiveGCalls(); loadCallLog();
   await Promise.all([...msgs.values()].map(decryptMsg));
   // anything that reached us while offline is now "delivered"
   sb.from('messages').update({delivered_at: nowIso()}).eq('recipient', me).is('delivered_at', null).then(()=>{});
@@ -1242,8 +1246,14 @@ function renderChat(forceBottom){
   if(grp){ const seen = new Set(); list = list.filter(m => { if(m.sender!==me) return true; const k = (plain[m.id]||{}).gm || m.id; if(seen.has(k)) return false; seen.add(k); return true; }); }
   for(const m of list) if(m.sender===me) lastOut = m;
   let prevSender = null;
-  for(const m of list){
+  const calls = callEntries(openPeer);
+  const items = calls.length ? [...list, ...calls].sort((a,b)=>(a.created_at||'').localeCompare(b.created_at||'')) : list;
+  for(const m of items){
     const day = fmtDay(m.created_at);
+    if(m.__call){
+      if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; }
+      prevSender = null; box.append(callLine(m)); continue;
+    }
     if(day!==lastDay){ box.append(el('div','daysep',day)); lastDay=day; prevSender = null; }
     if(grp && m.sender!==me && m.sender!==prevSender) box.append(el('div','gname', nameOf(m.sender)));
     prevSender = m.sender;
@@ -1261,6 +1271,65 @@ function renderChat(forceBottom){
     }
   }
   if(nearBottom) requestAnimationFrame(()=>box.scrollTop=box.scrollHeight);
+}
+
+/* ---------------- call log lines in the chat (missed / declined / how long) ---------------- */
+const callRows = new Map(), gcallRows = new Map();
+function recordCall(r){ if(!r || !r.id) return; callRows.set(r.id, r); const peer = r.caller===me ? r.callee : r.caller; if(openPeer===peer) renderChat(); }
+function recordGCall(r){ if(!r || !r.id) return; gcallRows.set(r.id, r); if(openPeer==='g:'+r.group_id) renderChat(); }
+async function loadCallLog(){
+  try{
+    const a = await sb.from('calls').select('*').or(`caller.eq.${me},callee.eq.${me}`).order('created_at', {ascending:false}).limit(300);
+    (a.data||[]).forEach(r => callRows.set(r.id, r));
+    const b = await sb.from('group_calls').select('*').order('created_at', {ascending:false}).limit(150);
+    (b.data||[]).forEach(r => gcallRows.set(r.id, r));
+    if(openPeer) renderChat();
+  }catch{}
+}
+function fmtCallDur(ms){
+  const t = Math.max(0, Math.round(ms/1000)), m = Math.floor(t/60), s = t % 60;
+  if(!m) return t + ' sec' + (t===1 ? '' : 's');
+  return m + ' min' + (m===1 ? '' : 's') + (s ? ' ' + s + ' sec' + (s===1 ? '' : 's') : '');
+}
+function callInfo(r){                    // -> {text, bad} or null (still ringing: nothing to show yet)
+  const out = r.caller === me, kind = r.kind === 'video' ? 'video' : 'voice';
+  const age = Date.now() - new Date(r.created_at).getTime();
+  const dur = r.answered_at && r.ended_at ? new Date(r.ended_at) - new Date(r.answered_at) : null;
+  const missed = {text: 'missed ' + kind + ' call', bad: true}, noans = {text: 'no answer', bad: false};
+  switch(r.status){
+    case 'ringing': return age < 60000 ? null : (out ? noans : missed);
+    case 'accepted': return r.ended_at ? {text: kind + ' call', bad:false} : (age < 3*3600e3 ? {text: kind + ' call · in progress', bad:false} : {text: kind + ' call', bad:false});
+    case 'declined': return out ? {text: kind + ' call declined', bad:true} : {text: 'you declined the ' + kind + ' call', bad:false};
+    case 'busy': return out ? {text: 'busy right now', bad:false} : missed;
+    case 'missed': return out ? noans : missed;
+    case 'ended': return dur != null ? {text: kind + ' call · ' + fmtCallDur(dur), bad:false} : (out ? {text: 'call cancelled', bad:false} : missed);
+  }
+  return null;
+}
+function callEntries(peer){
+  const cut = clearedAt()[peer] || '', out = [];
+  if(isGroup(peer)){
+    const g = gid(peer);
+    for(const r of gcallRows.values()) if(r.group_id === g && r.created_at > cut) out.push({__call:'g', r, created_at: r.created_at, id:'gc'+r.id});
+  } else {
+    for(const r of callRows.values()) if((r.caller===peer || r.callee===peer) && r.created_at > cut && callInfo(r)) out.push({__call:'1', r, created_at: r.created_at, id:'c'+r.id});
+  }
+  return out;
+}
+function callLine(e){
+  const r = e.r, line = el('button','calllog');
+  let info, kind = r.kind === 'video' ? 'video' : 'voice';
+  if(e.__call === 'g'){
+    const who = r.started_by === me ? 'you' : nameOf(r.started_by);
+    const d = r.status === 'ended' && r.ended_at ? ' · ' + fmtCallDur(new Date(r.ended_at) - new Date(r.created_at)) : ' · tap to join';
+    info = {text: who + ' started a group ' + kind + ' call' + d, bad:false};
+  } else info = callInfo(r);
+  line.innerHTML = (kind === 'video' ? CI.video : CI.phone) + '<span></span>';
+  line.querySelector('span').textContent = info.text;
+  if(info.bad) line.classList.add('bad');
+  line.append(el('small','', fmtTime(r.created_at)));
+  line.onclick = () => { if(e.__call === 'g'){ if(r.status !== 'ended') gStartOrJoin(r.kind); } else startCall(r.kind); };
+  return line;
 }
 
 function bubbleFor(m){
@@ -2450,8 +2519,9 @@ async function startCall(kind){
     await pc.setLocalDescription(await pc.createOffer());
     await waitIce(pc);
     const o = await sealJSON(peer, {type:'offer', sdp:pc.localDescription.sdp});
-    const {data, error} = await sb.from('calls').insert({caller:me, callee:peer, kind, offer_iv:o.iv, offer:o.ct}).select('id').single();
+    const {data, error} = await sb.from('calls').insert({caller:me, callee:peer, kind, offer_iv:o.iv, offer:o.ct}).select('*').single();
     if(error) throw error;
+    recordCall(data);
     if(!call || call.pc !== pc){ sb.from('calls').update({status:'ended', ended_at:nowIso()}).eq('id', data.id).then(()=>{}); return; }
     call.id = data.id; call.status = 'ringing';
     audioOn(); ringStart('out'); callUI();
@@ -2464,6 +2534,7 @@ async function startCall(kind){
 
 /* ---------- incoming ---------- */
 async function onCallRow(row){
+  if(row && row.callee === me) recordCall(row);
   if(!row || row.status !== 'ringing' || row.callee !== me) return;
   if(Date.now() - new Date(row.created_at).getTime() > 45000) return;
   if(call || gcall){
@@ -2511,6 +2582,7 @@ function declineCall(){
   teardown('declined');
 }
 async function onCallUpdate(row){
+  if(row && (row.caller === me || row.callee === me)) recordCall(row);
   if(!call || !row || row.id !== call.id) return;
   if(call.role==='caller' && row.answer && call.status==='ringing'){
     clearTimeout(call.ringT); ringStop();
@@ -2695,7 +2767,7 @@ async function gStartOrJoin(kind){
     if(!row){
       const {data, error} = await sb.from('group_calls').insert({group_id:g.id, started_by:me, kind:k}).select('*').single();
       if(error) throw error;
-      me0.id = data.id; row = data; gActive.set(g.id, data);
+      me0.id = data.id; row = data; gActive.set(g.id, data); recordGCall(data);
     }
     const {error:pe} = await sb.from('group_call_parts').upsert({call_id:me0.id, user_id:me, joined_at:nowIso(), left_at:null});
     if(pe) throw pe;
@@ -2802,7 +2874,7 @@ async function onGCallRow(row, force){
   if(!row || row.status !== 'active') return;
   if(!groups.has(row.group_id)) await loadGroups();
   const g = groups.get(row.group_id); if(!g) return;
-  gActive.set(row.group_id, row); paintGBanner();
+  gActive.set(row.group_id, row); paintGBanner(); recordGCall(row);
   if(row.started_by === me) return;
   if(!force && Date.now() - new Date(row.created_at).getTime() > 45000) return;
   if(call || gcall) return;
@@ -2815,6 +2887,7 @@ async function onGCallRow(row, force){
 }
 function onGCallUpdate(row){
   if(!row) return;
+  recordGCall(row);
   if(row.status === 'ended'){ gActive.delete(row.group_id); paintGBanner(); }
   if(gcall && gcall.id === row.id && row.status === 'ended'){
     if(gcall.status === 'incoming') gTeardown('missed call'); else if(gcall.status === 'waiting') gLeave('everyone left');
