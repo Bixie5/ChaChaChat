@@ -102,7 +102,7 @@ public class ChaFcmService extends FirebaseMessagingService {
         String name = d.get("name") != null ? d.get("name") : "someone";
         if ("call".equals(type)) {
             if (MainActivity.inForeground) return;       // the open app shows its own incoming-call screen
-            CallNotifier.ring(this, id, d.get("caller"), name, d.get("media"), d.get("who"), "1".equals(d.get("grp")));
+            CallNotifier.ring(this, id, d.get("caller"), name, d.get("media"), d.get("who"), "1".equals(d.get("grp")), d.get("dsig"), d.get("durl"));
         } else {
             CallNotifier.cancel(this, id);
             String st = d.get("status");

@@ -52,6 +52,14 @@ async function googleToken(sa: { client_email: string; private_key: string }) {
   return cached.token;
 }
 
+// signed "decline" ticket: lets the ringing notification decline the call without opening the app
+async function declineSig(id: string) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(Deno.env.get("PUSH_SECRET")!),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const s = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("decline:" + id));
+  return [...new Uint8Array(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 // ---- calls: ring the callee's phone, or stop the ringing ----
 async function callPush(c: Record<string, string>) {
   const { data: toks } = await sb.from("push_tokens").select("token").eq("user_id", c.callee);
@@ -60,6 +68,7 @@ async function callPush(c: Record<string, string>) {
   const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT")!);
   const access = await googleToken(sa);
   const ringing = c.status === "ringing";
+  const dsig = ringing ? await declineSig(String(c.id)) : "";
   await Promise.all(toks.map(({ token }) =>
     fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
       method: "POST",
@@ -76,6 +85,8 @@ async function callPush(c: Record<string, string>) {
             media: String(c.kind),
             status: String(c.status),
             answered: c.answered_at ? "1" : "",
+            dsig,
+            durl: `${Deno.env.get("SUPABASE_URL")}/functions/v1/push`,
           },
         },
       }),
@@ -125,11 +136,19 @@ async function gcallPush(c: Record<string, string>) {
 }
 
 Deno.serve(async (req) => {
+  let body: any = null;
+  try { body = await req.clone().json(); } catch { /* not json */ }
+  if (body?.decline) {                       // from the phone's notification: proven by the signature, not the header
+    const { id, sig } = body.decline;
+    if (!id || !sig || sig !== await declineSig(String(id))) return new Response("unauthorized", { status: 401 });
+    await sb.from("calls").update({ status: "declined", ended_at: new Date().toISOString() }).eq("id", id).eq("status", "ringing");
+    return new Response("ok");
+  }
   if (req.headers.get("x-push-secret") !== Deno.env.get("PUSH_SECRET")) {
     return new Response("unauthorized", { status: 401 });
   }
   try {
-    const body = await req.json();
+    body = await req.json();
     if (body.call) return await callPush(body.call);
     if (body.gcall) return await gcallPush(body.gcall);
     const m = body.record;

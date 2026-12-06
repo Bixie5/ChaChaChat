@@ -29,6 +29,8 @@
         </activity>
 
         <!-- encrypted push: wakes up, unlocks and shows new messages while the app is closed -->
+        <receiver android:name=".CallActionReceiver" android:exported="false" />
+
         <service
             android:name=".ChaFcmService"
             android:exported="false">

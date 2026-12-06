@@ -1,7 +1,11 @@
 package app.doodle.messenger;
 
 import android.Manifest;
+import android.app.NotificationManager;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,6 +46,29 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) { }    // built without google-services.json: no push
 
         handleOpen(getIntent());
+        askFullScreenCalls();
+    }
+
+    /** Android 14+: showing a call over the lock screen is off by default until the user allows it. */
+    private void askFullScreenCalls() {
+        if (Build.VERSION.SDK_INT < 34) return;
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm.canUseFullScreenIntent()) return;
+            android.content.SharedPreferences sp = getSharedPreferences(ChaFcmService.STORE, MODE_PRIVATE);
+            if (sp.getBoolean("fsi_asked", false)) return;
+            sp.edit().putBoolean("fsi_asked", true).apply();
+            new AlertDialog.Builder(this)
+                    .setTitle("Show calls on the lock screen?")
+                    .setMessage("To pop up incoming calls full screen when your phone is locked, allow \"full screen notifications\" for ChaChaChat on the next screen.")
+                    .setPositiveButton("Open settings", (d, w) -> {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+                        } catch (Exception ignored) { }
+                    })
+                    .setNegativeButton("Not now", null)
+                    .show();
+        } catch (Exception ignored) { }
     }
 
     @Override

@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ComponentName;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -53,11 +54,24 @@ public class CallNotifier {
     }
 
     static void ring(Context ctx, String callId, String caller, String name, String media, String callerName, boolean grp) {
+        ring(ctx, callId, caller, name, media, callerName, grp, null, null);
+    }
+
+    /** Decline goes to a broadcast (no app launch); accept / tap open the app straight into the call. */
+    private static PendingIntent declineIntent(Context ctx, String callId, String sig, String url, int code) {
+        Intent i = new Intent(ctx, CallActionReceiver.class);
+        i.putExtra("call_id", callId);
+        i.putExtra("dsig", sig);
+        i.putExtra("durl", url);
+        return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void ring(Context ctx, String callId, String caller, String name, String media, String callerName, boolean grp, String dsig, String durl) {
         ensureChannels(ctx);
         int base = notifId(callId);
         PendingIntent show = open(ctx, callId, "show", media, base + 1, grp);
         PendingIntent accept = open(ctx, callId, "accept", media, base + 2, grp);
-        PendingIntent decline = open(ctx, callId, "decline", media, base + 3, grp);
+        PendingIntent decline = declineIntent(ctx, callId, dsig, durl, base + 3);
         Person who = new Person.Builder().setName(name).setKey(caller).setImportant(true).build();
         String what = "video".equals(media) ? "incoming video call" : "incoming voice call";
         if (grp) what = (callerName != null ? callerName + " · " : "") + "group " + ("video".equals(media) ? "video" : "voice") + " call";
@@ -70,9 +84,10 @@ public class CallNotifier {
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setOngoing(true)
-                .setAutoCancel(false)
-                .setTimeoutAfter(45000)
+                .setOngoing(false)          // can be swiped away
+                .setAutoCancel(false)       // stays until answered, declined or swiped
+                .setOnlyAlertOnce(false)
+                .setTimeoutAfter(90000)
                 .setContentIntent(show)
                 .setFullScreenIntent(show, true)
                 .addPerson(who);
