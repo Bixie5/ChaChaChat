@@ -52,12 +52,46 @@ async function googleToken(sa: { client_email: string; private_key: string }) {
   return cached.token;
 }
 
+// ---- calls: ring the callee's phone, or stop the ringing ----
+async function callPush(c: Record<string, string>) {
+  const { data: toks } = await sb.from("push_tokens").select("token").eq("user_id", c.callee);
+  if (!toks?.length) return new Response("no tokens");
+  const { data: who } = await sb.from("profiles").select("username").eq("id", c.caller).single();
+  const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT")!);
+  const access = await googleToken(sa);
+  const ringing = c.status === "ringing";
+  await Promise.all(toks.map(({ token }) =>
+    fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: {
+          token,
+          android: { priority: "HIGH", ttl: ringing ? "45s" : "600s" },
+          data: {
+            type: ringing ? "call" : "call_end",
+            call_id: String(c.id),
+            caller: String(c.caller),
+            name: String(who?.username ?? "someone"),
+            media: String(c.kind),
+            status: String(c.status),
+            answered: c.answered_at ? "1" : "",
+          },
+        },
+      }),
+    })
+  ));
+  return new Response("ok");
+}
+
 Deno.serve(async (req) => {
   if (req.headers.get("x-push-secret") !== Deno.env.get("PUSH_SECRET")) {
     return new Response("unauthorized", { status: 401 });
   }
   try {
-    const { record: m } = await req.json();
+    const body = await req.json();
+    if (body.call) return await callPush(body.call);
+    const m = body.record;
     if (!m?.recipient) return new Response("skip");
 
     const [{ data: toks }, { data: snd }] = await Promise.all([
