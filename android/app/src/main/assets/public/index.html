@@ -281,6 +281,10 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .stk-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 10px 12px;align-content:start}
 .stk-grid button{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;padding:4px;-webkit-touch-callout:none;user-select:none}
 .stk-grid img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+.stk-grid.gifs{grid-template-columns:repeat(3,1fr);grid-auto-rows:calc((100vw - 32px)/3)}
+.stk-grid.gifs button{position:relative;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;background:var(--paper)}
+.stk-grid.gifs img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-height:none}
+.stk-empty.gifkey{display:flex;flex-direction:column;gap:10px;align-items:stretch;text-align:left}
 .stk-empty{grid-column:1/-1;text-align:center;color:var(--soft);padding:26px 14px;line-height:1.4}
 .bubble.sticker{background:none!important;padding:0;--r:0;border-radius:0}
 .bubble.sticker::before,.bubble.sticker .tail{display:none}
@@ -981,7 +985,7 @@ function msgMenu(m, b){
   const s = sheet((c, close) => {
     if(!m.pending && !p.g) c.append(reactBar(m, close));
     const menu = el('div','menu');
-    const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : '🔒 message';
+    const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : p.gif ? '🎞️ GIF' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : '🔒 message';
     menu.append(el('div','quote', q));
     const item = (label, fn, cls) => { const x = el('button','doodle'+(cls?' '+cls:''), label); x.onclick = () => { close(); fn(); }; menu.append(x); };
     if(p.t==='text') item('copy', () => { navigator.clipboard.writeText(p.text).then(()=>toast('copied'), ()=>toast('couldn\'t copy')); });
@@ -1054,7 +1058,7 @@ function previewOf(m){
   const p = plain[m.id] || {};
   const mine = m.sender===me ? 'you: ' : (p.g ? nameOf(m.sender)+': ' : '');
   if(p.t==='text') return mine + p.text;
-  if(p.t==='img') return mine + (p.sticker ? '🏷️ sticker' : '📷 photo');
+  if(p.t==='img') return mine + (p.sticker ? '🏷️ sticker' : p.gif ? '🎞️ GIF' : '📷 photo');
   if(p.t==='voice') return mine + '🎤 voice note';
   return '🔒 locked message';
 }
@@ -1322,7 +1326,7 @@ function viewImage(url){
 /* ---------------- reply (swipe right) ---------------- */
 let replyTo = null;      // {peer, id, q, s}
 function shortQuote(p){
-  const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : 'message';
+  const q = p.t==='text' ? p.text : p.t==='img' ? (p.sticker ? '🏷️ sticker' : p.gif ? '🎞️ GIF' : '📷 photo') : p.t==='voice' ? '🎤 voice note' : 'message';
   return q.length > 90 ? q.slice(0, 90)+'…' : q;
 }
 function whoName(id){ return id===me ? 'you' : (profiles[id] ? nameOf(id) : 'them'); }
@@ -1756,7 +1760,7 @@ async function renderStickers(){
   stkUrls.forEach(u => URL.revokeObjectURL(u)); stkUrls = [];
   const tabs = $('#stkTabs'), grid = $('#stkGrid'), head = $('#stkHead');
   const packs = (await SDB.packs()).sort((a,b) => a.order - b.order);
-  if(stkTab !== 'recent' && !packs.some(x => x.id === stkTab)) stkTab = 'recent';
+  if(stkTab !== 'recent' && stkTab !== 'gif' && !packs.some(x => x.id === stkTab)) stkTab = 'recent';
   tabs.innerHTML = '';
   const tab = (id, content, label) => {
     const b = el('button','stk-tab'+(stkTab===id?' on':'')); b.setAttribute('aria-label', label);
@@ -1765,7 +1769,10 @@ async function renderStickers(){
   };
   tab('recent', '🕘', 'recent');
   packs.forEach(pk => { const i = el('img'), u = URL.createObjectURL(pk.tray); stkUrls.push(u); i.src = u; tab(pk.id, i, pk.title); });
+  tab('gif', 'GIF', 'gifs'); tabs.lastChild.style.fontSize = '17px';
   const plus = el('button','stk-tab'); plus.innerHTML = PLUS; plus.setAttribute('aria-label','add stickers'); plus.onclick = openAddStickers; tabs.append(plus);
+  if(stkTab === 'gif') return renderGifs(head, grid);
+  grid.classList.remove('gifs'); head.style.display = ''; grid.onscroll = null;
   let list = [], title = '';
   if(stkTab === 'recent'){
     const by = new Map((await SDB.allStickers()).map(x => [x.id, x]));
@@ -1788,6 +1795,66 @@ async function renderStickers(){
     }));
     grid.append(b);
   });
+}
+/* ---------------- GIFs (GIPHY: the library Instagram uses; Tenor's API was shut down in June 2026) ---------------- */
+const giphyKey = () => (window.DOODLE_CONFIG || {}).giphyKey || LS.get('dm_giphy_key') || '';
+let gifQ = '', gifT = null, gifSeq = 0;
+async function gifFetch(q, offset){
+  const k = encodeURIComponent(giphyKey()), base = 'https://api.giphy.com/v1/gifs/';
+  const url = q ? `${base}search?api_key=${k}&q=${encodeURIComponent(q)}&limit=24&offset=${offset}&rating=pg-13&lang=en`
+                : `${base}trending?api_key=${k}&limit=24&offset=${offset}&rating=pg-13`;
+  const r = await fetch(url); if(!r.ok) throw new Error(r.status === 429 ? 'rate' : 'http' + r.status);
+  return (await r.json()).data || [];
+}
+function renderGifs(head, grid){
+  head.innerHTML = ''; grid.innerHTML = ''; grid.classList.remove('gifs');
+  if(!giphyKey()){
+    const box = el('div','stk-empty gifkey');
+    box.append(el('div','','GIFs come from GIPHY. Make a free key at developers.giphy.com (Create an App › API), then paste it here:'));
+    const f = el('label','field doodle'), i = el('input'); i.placeholder = 'GIPHY API key'; i.autocapitalize = 'off'; i.autocomplete = 'off'; f.append(i);
+    const ok = el('button','btn blue doodle','save'); ok.onclick = () => { const v = i.value.trim(); if(!v) return; LS.set('dm_giphy_key', v); renderStickers(); };
+    box.append(f, ok); grid.append(box); return;
+  }
+  grid.classList.add('gifs');
+  const f = el('label','field doodle'), inp = el('input'); inp.placeholder = 'search GIFs'; inp.value = gifQ; inp.enterKeyHint = 'search'; inp.autocomplete = 'off'; f.append(inp);
+  f.style.cssText = 'display:block;padding:4px 14px;font-size:19px;margin:0 2px;width:calc(100% - 4px)'; head.style.display = 'block'; head.append(f);
+  const state = {offset: 0, busy: false, done: false, seq: ++gifSeq};
+  const more = async () => {
+    if(state.busy || state.done || state.seq !== gifSeq) return; state.busy = true;
+    try{
+      const list = await gifFetch(gifQ, state.offset);
+      if(state.seq !== gifSeq) return;
+      if(!list.length){ state.done = true; if(!state.offset) grid.append(el('div','stk-empty','no GIFs found')); }
+      state.offset += list.length;
+      list.forEach(g => {
+        const im = g.images || {}, pv = (im.fixed_width_small || im.fixed_width || im.downsized || {}).url, full = im.downsized_medium || im.fixed_height || im.original;
+        if(!pv || !full) return;
+        const b = el('button'), i = el('img'); i.src = pv; i.loading = 'lazy'; i.alt = g.title || 'gif'; b.append(i);
+        b.onclick = () => sendGif(full);
+        grid.append(b);
+      });
+    }catch(e){
+      if(state.seq !== gifSeq) return;
+      if(!state.offset) grid.append(el('div','stk-empty', e.message === 'rate' ? 'too many searches for now, try again in a bit' : navigator.onLine ? 'couldn\'t load GIFs (check the GIPHY key)' : 'you\'re offline'));
+      state.done = true;
+    }
+    state.busy = false;
+  };
+  grid.onscroll = () => { if(grid.scrollTop + grid.clientHeight > grid.scrollHeight - 160) more(); };
+  inp.oninput = () => { clearTimeout(gifT); gifT = setTimeout(() => { gifQ = inp.value.trim(); renderGifs(head, grid); const n = $('#stkHead input'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 450); };
+  const pw = el('div','stk-empty'); pw.textContent = 'powered by GIPHY'; pw.style.cssText = 'grid-column:1/-1;padding:2px;font-size:14px'; 
+  more().then(() => { if(state.seq === gifSeq) grid.append(pw); });
+}
+async function sendGif(img){
+  if(!openPeer) return;
+  const peer = openPeer;
+  try{
+    const r = await fetch(img.url); if(!r.ok) throw new Error('http');
+    const blob = await r.blob(), buf = await blob.arrayBuffer();
+    if(buf.byteLength > 8*1024*1024){ toast('that GIF is too big'); return; }
+    closeStickers();
+    sendPayload(peer, {t:'img', mime:'image/gif', w:+img.width||0, h:+img.height||0, gif:true, _upload: buf}, URL.createObjectURL(new Blob([buf], {type:'image/gif'})));
+  }catch{ toast('couldn\'t get that GIF'); }
 }
 function confirmDeletePack(id, title){
   sheet((c, close) => {
