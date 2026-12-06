@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CallPlugin.class);
+        registerPlugin(GDrivePlugin.class);
         super.onCreate(savedInstanceState);
         ChaFcmService.ensureChannel(this);
         CallNotifier.ensureChannels(this);
@@ -73,6 +74,12 @@ public class MainActivity extends BridgeActivity {
             getSharedPreferences(ChaFcmService.STORE, MODE_PRIVATE).edit().putString("open_peer", peer).apply();
             intent.removeExtra("open_peer");
         }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == GDrivePlugin.REQ) { GDrivePlugin.onResult(this, resultCode, data); return; }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
