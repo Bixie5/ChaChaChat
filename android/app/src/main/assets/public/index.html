@@ -44,6 +44,8 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 8px}
 .top h1{margin:0;font-weight:400;font-size:38px;flex:1;line-height:1}
 .top .name{flex:1;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;padding:0}
+#chatTop{gap:14px;padding-left:18px}
+#chatTop .name{min-width:0}
 .top .name small{display:block;font-size:15px;color:var(--soft)}
 .iconbtn{width:46px;height:46px;display:grid;place-items:center;flex:none}
 #chatTop{gap:4px}
@@ -190,6 +192,25 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 .toggle{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:22px}
 .viewer{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 97%,transparent);z-index:30;display:grid;place-items:center;padding:16px}
 .viewer img{max-width:100%;max-height:100%;border-radius:12px}
+.avview img{width:min(94vw,72vh);height:min(94vw,72vh);object-fit:cover;border-radius:8px}
+.avcap{position:absolute;top:calc(16px + env(safe-area-inset-top));left:20px;font-size:26px}
+.avhint{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));font-size:17px;color:var(--soft)}
+/* cropper */
+.cropper{position:fixed;inset:0;z-index:55;background:#101010;color:#fff;--ink:#fff;--bg:#101010;--paper:#101010;--soft:#aaa;--blue:#9aa6ff;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);user-select:none}
+.crop-top{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.crop-title{flex:1;font-size:24px}
+.crop-stage{flex:1;min-height:0;position:relative;touch-action:none}
+.crop-stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.crop-bar{padding:10px 14px 16px;display:flex;flex-direction:column;gap:10px}
+.crop-row{display:flex;align-items:center;gap:12px}
+.crop-chips{display:flex;gap:8px;overflow-x:auto;flex:1;padding:2px}
+.crop-bar .btn{font-size:19px;padding:5px 14px;flex:none;align-self:auto}
+.crop-bar .btn.on{color:var(--blue)}
+.crop-prev{display:flex;align-items:center;gap:12px;flex:1}
+.crop-prev canvas{border-radius:50%;background:#222;flex:none}
+.crop-prev span{font-size:16px;color:#aaa;line-height:1.2}
+.crop-bar input[type=range]{flex:1;accent-color:var(--blue);height:28px}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);--r:20px;padding:8px 18px;background:var(--paper);z-index:40;font-size:19px}
 ::placeholder{color:var(--soft);opacity:1}
 /* chat wallpapers */
@@ -298,7 +319,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
       <svg class="ico" viewBox="0 0 30 30"><circle cx="11" cy="11" r="4.5"/><path d="M3 25 a8 8 0 0 1 16 0 M20 7.5 a4.5 4.5 0 0 1 0 8.5 M22 18 a8 8 0 0 1 6 7"/></svg>
     </button>
     <button class="iconbtn" id="meAv" aria-label="my profile"></button>
-    <button class="iconbtn" id="openSettings" aria-label="settings">
+    <button class="iconbtn" id="openSettings" aria-label="settings" style="display:none">
       <svg class="ico" viewBox="0 0 30 30"><circle cx="15" cy="15" r="4"/><path d="M15 3v4M15 23v4M3 15h4M23 15h4M6.5 6.5l3 3M20.5 20.5l3 3M6.5 23.5l3-3M20.5 9.5l3-3"/></svg>
     </button>
   </div>
@@ -339,7 +360,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
 <!-- ============ CONVERSATION ============ -->
 <section id="chat" class="screen hidden">
   <div class="top" id="chatTop">
-    <button class="iconbtn" id="back" aria-label="back">
+    <button class="iconbtn" id="back" aria-label="back" style="display:none">
       <svg class="ico" viewBox="0 0 30 30"><path d="M19 5 L9 15 L19 25"/></svg>
     </button>
     <button class="iconbtn" id="peerAv" aria-label="contact"></button>
@@ -350,7 +371,7 @@ svg.ico{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;
     <button class="iconbtn callbtn" id="callV" aria-label="video call">
       <svg class="ico" viewBox="0 0 30 30"><rect x="3.5" y="8.5" width="16" height="13" rx="3.5"/><path d="M19.5 13.2 L26.5 9.3 V20.7 L19.5 16.8"/></svg>
     </button>
-    <button class="iconbtn" id="peerLock" aria-label="safety number">
+    <button class="iconbtn" id="peerLock" aria-label="safety number" style="display:none">
       <svg class="ico" viewBox="0 0 30 30"><rect x="6" y="13" width="18" height="13" rx="3"/><path d="M10 13V9a5 5 0 0 1 10 0v4"/></svg>
     </button>
   </div>
@@ -998,6 +1019,7 @@ function renderList(){
     const p = profiles[t.peer];
     const row = el('button','chatrow'); row.dataset.peer = t.peer;
     const av = avatarEl(p);
+    av.addEventListener('click', e => { if(lsMode || !p.avatar) return; e.stopPropagation(); viewAvatar(t.peer); });
     if(lsSel.has(t.peer)){ row.classList.add('sel'); av.append(el('span','tick','✓')); }
     const who = el('div','who', nameOf(t.peer)); if(mu.has(t.peer)) who.append(el('span','mut','🔕'));
     const mid = el('div','mid'); mid.append(who, el('div','prev',previewOf(t.last)));
@@ -1125,7 +1147,7 @@ function openChat(peer){
 function paintPeer(){
   const p = profiles[openPeer]; if(!p) return;
   $('#peerAv').innerHTML=''; $('#peerAv').append(avatarEl(p,'sm'));
-  $('#peerName').innerHTML=''; $('#peerName').append(nameOf(openPeer), el('small','', isGroup(openPeer) ? ((groups.get(gid(openPeer))||{members:[]}).members.length+' members · 🔒 end-to-end encrypted') : '🔒 end-to-end encrypted'));
+  $('#peerName').innerHTML=''; $('#peerName').append(nameOf(openPeer), ...(isGroup(openPeer) ? [el('small','', (groups.get(gid(openPeer))||{members:[]}).members.length+' members')] : []));
   $('#callA').classList.toggle('hidden', isGroup(openPeer)); $('#callV').classList.toggle('hidden', isGroup(openPeer));
 }
 function markRead(){
@@ -1363,6 +1385,170 @@ $('#send').onclick = () => {
   sendPayload(openPeer, {t:'text', text});
 };
 
+/* ---------------- crop (chat photos, profile pictures) + enlarge a profile picture ---------------- */
+function cropImage(file, opts){
+  return new Promise(async resolve => {
+    let bmp;
+    try{ bmp = await createImageBitmap(file); }catch{ toast('couldn\'t read that image'); return resolve(null); }
+    const avatarMode = opts.mode === 'avatar';
+    const mkSrc = rot => {                                  // working copy (max 2400px), turned by rot x 90 degrees
+      const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width*k), h = Math.round(bmp.height*k), q = rot % 2;
+      const c = document.createElement('canvas'); c.width = q ? h : w; c.height = q ? w : h;
+      const x = c.getContext('2d'); x.translate(c.width/2, c.height/2); x.rotate(rot*Math.PI/2); x.drawImage(bmp, -w/2, -h/2, w, h);
+      return c;
+    };
+    let rot = 0, src = mkSrc(0), W = 0, H = 0, dpr = 1, ready = false;
+    const root = el('div','cropper'), top = el('div','crop-top'), stage = el('div','crop-stage'), cv = el('canvas'), bar = el('div','crop-bar');
+    const xb = el('button','iconbtn'); xb.setAttribute('aria-label','cancel');
+    xb.innerHTML = '<svg class="ico" viewBox="0 0 30 30"><path d="M8 8l14 14M22 8L8 22"/></svg>';
+    const done = el('button','btn blue doodle', opts.done || 'done');
+    top.append(xb, el('div','crop-title', opts.title || 'crop'), done); stage.append(cv); root.append(top, stage, bar); document.body.append(root);
+    const ctx = cv.getContext('2d'), clamp = (v,a,b) => Math.min(Math.max(v,a),b);
+    const pos = e => { const b = cv.getBoundingClientRect(); return {x: e.clientX - b.left, y: e.clientY - b.top}; };
+    const rotBtn = el('button','btn doodle','rotate ⟳');
+    const finish = v => { window.__cropCancel = null; ro.disconnect(); root.remove(); resolve(v); };
+    window.__cropCancel = () => finish(null); xb.onclick = () => finish(null);
+
+    /* ---- profile picture: drag + pinch the photo under a fixed circle ---- */
+    let sc = 1, tx = 0, ty = 0, F = 0, fx = 0, fy = 0, minSc = 1, g = null, slider = null, prevs = [];
+    const ptrs = new Map();
+    const frame = () => { F = Math.min(W, H) * 0.86; fx = (W-F)/2; fy = (H-F)/2; minSc = F / Math.min(src.width, src.height); };
+    const clampA = () => { sc = clamp(sc, minSc, minSc*5); tx = clamp(tx, fx+F-src.width*sc, fx); ty = clamp(ty, fy+F-src.height*sc, fy); };
+    const centerA = () => { frame(); sc = minSc; tx = fx + (F-src.width*sc)/2; ty = fy + (F-src.height*sc)/2; };
+    const syncSlider = () => { if(slider) slider.value = Math.round((sc/minSc - 1) / 4 * 100); };
+    const zoomAt = (px, py, ns) => { ns = clamp(ns, minSc, minSc*5); const ix = (px-tx)/sc, iy = (py-ty)/sc; sc = ns; tx = px - ix*sc; ty = py - iy*sc; clampA(); syncSlider(); draw(); };
+    const outSquare = size => { const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(src, (fx-tx)/sc, (fy-ty)/sc, F/sc, F/sc, 0, 0, size, size); return c; };
+    const drawA = () => {
+      ctx.clearRect(0,0,W,H); ctx.drawImage(src, tx, ty, src.width*sc, src.height*sc);
+      ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.beginPath(); ctx.rect(0,0,W,H); ctx.arc(W/2, H/2, F/2, 0, Math.PI*2, true); ctx.fill('evenodd');
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(W/2, H/2, F/2, 0, Math.PI*2); ctx.stroke();
+      ctx.setLineDash([6,6]); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5; ctx.strokeRect(fx, fy, F, F); ctx.setLineDash([]);
+      const sx = (fx-tx)/sc, sy = (fy-ty)/sc, sw = F/sc;
+      prevs.forEach(([c, s]) => { const q = c.getContext('2d'); q.clearRect(0,0,s*2,s*2); q.save(); q.beginPath(); q.arc(s,s,s,0,Math.PI*2); q.clip(); q.drawImage(src, sx, sy, sw, sw, 0, 0, s*2, s*2); q.restore(); });
+    };
+    /* ---- chat photo: free crop box with handles ---- */
+    let k = 1, ox = 0, oy = 0, r = {x:0,y:0,w:0,h:0}, asp = null, drag = null, chips = [];
+    const fit = () => { const m = 14; k = Math.min((W-2*m)/src.width, (H-2*m)/src.height); ox = (W-src.width*k)/2; oy = (H-src.height*k)/2; };
+    const fullR = () => { r = {x:0, y:0, w:src.width, h:src.height}; };
+    const setAspect = a => { asp = a; if(!a){ fullR(); return; } const w = Math.min(src.width, src.height*a); r = {x:(src.width-w)/2, y:(src.height-w/a)/2, w, h:w/a}; };
+    const paintChips = () => chips.forEach(([b, a]) => b.classList.toggle('on', a === asp));
+    const scr = () => ({x: ox + r.x*k, y: oy + r.y*k, w: r.w*k, h: r.h*k});
+    const drawB = () => {
+      ctx.clearRect(0,0,W,H); ctx.drawImage(src, ox, oy, src.width*k, src.height*k);
+      const a = scr(), iw = src.width*k, ih = src.height*k;
+      ctx.fillStyle = 'rgba(0,0,0,.6)';
+      ctx.fillRect(ox, oy, iw, a.y-oy); ctx.fillRect(ox, a.y+a.h, iw, oy+ih-a.y-a.h); ctx.fillRect(ox, a.y, a.x-ox, a.h); ctx.fillRect(a.x+a.w, a.y, ox+iw-a.x-a.w, a.h);
+      ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1;
+      for(let i=1;i<3;i++){ ctx.beginPath(); ctx.moveTo(a.x+a.w*i/3, a.y); ctx.lineTo(a.x+a.w*i/3, a.y+a.h); ctx.moveTo(a.x, a.y+a.h*i/3); ctx.lineTo(a.x+a.w, a.y+a.h*i/3); ctx.stroke(); }
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(a.x, a.y, a.w, a.h);
+      ctx.lineWidth = 5; ctx.lineCap = 'round'; const L = Math.min(24, a.w/3, a.h/3);
+      [[a.x,a.y,1,1],[a.x+a.w,a.y,-1,1],[a.x,a.y+a.h,1,-1],[a.x+a.w,a.y+a.h,-1,-1]].forEach(([x,y,dx,dy]) => { ctx.beginPath(); ctx.moveTo(x+dx*L, y); ctx.lineTo(x, y); ctx.lineTo(x, y+dy*L); ctx.stroke(); });
+      if(!asp){ const e = Math.min(14, a.w/6, a.h/6); [[a.x+a.w/2,a.y,1,0],[a.x+a.w/2,a.y+a.h,1,0],[a.x,a.y+a.h/2,0,1],[a.x+a.w,a.y+a.h/2,0,1]].forEach(([x,y,h,v]) => { ctx.beginPath(); ctx.moveTo(x-h*e, y-v*e); ctx.lineTo(x+h*e, y+v*e); ctx.stroke(); }); }
+    };
+    const hitB = (px, py) => {
+      const a = scr(), R = 26, nx = v => Math.abs(px-v) < R, ny = v => Math.abs(py-v) < R;
+      const hx = nx(a.x) ? -1 : nx(a.x+a.w) ? 1 : 0, hy = ny(a.y) ? -1 : ny(a.y+a.h) ? 1 : 0;
+      const inX = px > a.x-R && px < a.x+a.w+R, inY = py > a.y-R && py < a.y+a.h+R;
+      if(hx && hy && inX && inY) return {hx, hy};
+      if(!asp){ if(hx && inY) return {hx, hy:0}; if(hy && inX) return {hx:0, hy}; }
+      if(px > a.x && px < a.x+a.w && py > a.y && py < a.y+a.h) return 'move';
+      return null;
+    };
+    const dragB = (p) => {
+      const r0 = drag.r0, h = drag.h, PX = (p.x-ox)/k, PY = (p.y-oy)/k, minS = 40/k;
+      if(h === 'move'){ r = {...r0, x: clamp(r0.x + (p.x-drag.p0.x)/k, 0, src.width-r0.w), y: clamp(r0.y + (p.y-drag.p0.y)/k, 0, src.height-r0.h)}; return; }
+      let Lf = r0.x, Rt = r0.x+r0.w, T = r0.y, B = r0.y+r0.h;
+      if(!asp || !(h.hx && h.hy)){
+        if(h.hx < 0) Lf = clamp(PX, 0, Rt-minS); if(h.hx > 0) Rt = clamp(PX, Lf+minS, src.width);
+        if(h.hy < 0) T = clamp(PY, 0, B-minS);  if(h.hy > 0) B = clamp(PY, T+minS, src.height);
+      } else {
+        const ax = h.hx < 0 ? Rt : Lf, ay = h.hy < 0 ? B : T;
+        let w = Math.max(Math.abs(PX-ax), Math.abs(PY-ay)*asp), hh = w/asp;
+        const f = Math.min(1, (h.hx < 0 ? ax : src.width-ax)/w, (h.hy < 0 ? ay : src.height-ay)/hh); w *= f; hh *= f;
+        if(w < minS){ w = minS; hh = w/asp; }
+        if(h.hx < 0){ Lf = ax-w; Rt = ax; } else { Lf = ax; Rt = ax+w; }
+        if(h.hy < 0){ T = ay-hh; B = ay; } else { T = ay; B = ay+hh; }
+      }
+      r = {x:Lf, y:T, w:Rt-Lf, h:B-T};
+    };
+
+    const draw = () => { if(!ready) return; avatarMode ? drawA() : drawB(); };
+    const layout = () => {
+      const b = stage.getBoundingClientRect(); if(!b.width || !b.height) return;
+      W = b.width; H = b.height; dpr = window.devicePixelRatio || 1;
+      cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); ctx.setTransform(dpr,0,0,dpr,0,0);
+      if(avatarMode){ const first = !ready; frame(); if(first) centerA(); else clampA(); syncSlider(); } else { fit(); if(!ready) fullR(); }
+      ready = true; draw();
+    };
+    const turn = () => {
+      rot = (rot+1) % 4; src = mkSrc(rot);
+      if(avatarMode){ centerA(); syncSlider(); } else { fit(); setAspect(asp ? 1/asp : null); paintChips(); }
+      draw();
+    };
+    rotBtn.onclick = turn;
+
+    if(avatarMode){
+      const row1 = el('div','crop-row crop-prev');
+      [[88],[54],[40]].forEach(([s]) => { const c = el('canvas'); c.width = c.height = s*2; c.style.width = c.style.height = s+'px'; row1.append(c); prevs.push([c, s]); });
+      row1.append(el('span','', 'how it looks in chats.\ndrag and pinch to place it.'));
+      row1.lastChild.style.whiteSpace = 'pre-line';
+      const row2 = el('div','crop-row'); slider = el('input'); slider.type = 'range'; slider.min = 0; slider.max = 100; slider.value = 0;
+      slider.oninput = () => zoomAt(W/2, H/2, minSc * (1 + 4*slider.value/100));
+      row2.append(slider, rotBtn); bar.append(row1, row2);
+      cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, pos(e)); gs(); };
+      cv.onpointermove = e => {
+        if(!ptrs.has(e.pointerId) || !g) return; ptrs.set(e.pointerId, pos(e));
+        const m = mid(); let ns = g.sc; if(g.d && m.d) ns = g.sc * m.d / g.d; ns = clamp(ns, minSc, minSc*5);
+        const ix = (g.mx-g.tx)/g.sc, iy = (g.my-g.ty)/g.sc; sc = ns; tx = m.x - ix*sc; ty = m.y - iy*sc; clampA(); syncSlider(); draw();
+      };
+      const up = e => { ptrs.delete(e.pointerId); if(ptrs.size) gs(); else g = null; };
+      cv.onpointerup = up; cv.onpointercancel = up;
+      cv.onwheel = e => { e.preventDefault(); const p = pos(e); zoomAt(p.x, p.y, sc * (e.deltaY < 0 ? 1.12 : 1/1.12)); };
+      const mid = () => { const a = [...ptrs.values()], x = a.reduce((s,v) => s+v.x, 0)/a.length, y = a.reduce((s,v) => s+v.y, 0)/a.length; return {x, y, d: a.length > 1 ? Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y) : 0}; };
+      const gs = () => { const m = mid(); g = {sc, tx, ty, mx:m.x, my:m.y, d:m.d}; };
+      done.onclick = () => finish({thumb: outSquare(256).toDataURL('image/jpeg', 0.8), full: outSquare(Math.max(256, Math.min(640, Math.round(F/sc)))).toDataURL('image/jpeg', 0.85)});
+    } else {
+      const row = el('div','crop-row'), box = el('div','crop-chips');
+      [['free',null],['1:1',1],['4:3',4/3],['3:4',3/4],['16:9',16/9],['9:16',9/16]].forEach(([label, a]) => {
+        const b = el('button','btn doodle', label); b.onclick = () => { setAspect(a); paintChips(); draw(); }; box.append(b); chips.push([b, a]);
+      });
+      paintChips(); row.append(box, rotBtn); bar.append(row);
+      cv.onpointerdown = e => { const p = pos(e), h = hitB(p.x, p.y); if(!h) return; cv.setPointerCapture(e.pointerId); drag = {h, r0: {...r}, p0: p, id: e.pointerId}; };
+      cv.onpointermove = e => { if(!drag || e.pointerId !== drag.id) return; dragB(pos(e)); draw(); };
+      const up = e => { if(drag && e.pointerId === drag.id) drag = null; };
+      cv.onpointerup = up; cv.onpointercancel = up;
+      done.onclick = async () => {
+        const s = Math.min(1, 1600/Math.max(r.w, r.h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r.w*s)); c.height = Math.max(1, Math.round(r.h*s));
+        c.getContext('2d').drawImage(src, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+        const blob = await new Promise(rs => c.toBlob(rs, 'image/jpeg', 0.85)); finish({blob, w:c.width, h:c.height});
+      };
+    }
+    const ro = new ResizeObserver(layout); ro.observe(stage); requestAnimationFrame(layout);
+  });
+}
+const fullPics = {};                                      // id -> {thumb, full}
+async function viewAvatar(id){
+  const p = profiles[id] || (id === me ? myProfile : null);
+  if(!p || !p.avatar){ toast('no profile picture yet'); return; }
+  const v = el('div','viewer avview'), i = el('img'); i.src = p.avatar; i.alt = '';
+  v.append(i, el('div','avcap', id === me ? 'you' : nameOf(id))); v.onclick = () => v.remove(); document.body.append(v);
+  if(String(id).startsWith('g:')) return;                  // groups only have the one picture
+  try{
+    let c = fullPics[id];
+    if(!c || c.thumb !== p.avatar){
+      const {data} = await sb.from('profile_pics').select('full').eq('user_id', id).maybeSingle();
+      c = fullPics[id] = {thumb: p.avatar, full: data && data.full};
+    }
+    if(c.full && v.isConnected) i.src = c.full;
+  }catch{}
+}
+async function saveFullPic(full){
+  const {error} = full ? await sb.from('profile_pics').upsert({user_id: me, full, updated_at: new Date().toISOString()})
+                       : await sb.from('profile_pics').delete().eq('user_id', me);
+  delete fullPics[me];
+  if(error && full) toast('saved. run supabase_avatar_full.sql to show it in full quality when tapped');
+}
+
 /* ---------------- images, camera, profile pictures ---------------- */
 async function prepImage(file, maxDim, q, square){
   const bmp = await createImageBitmap(file);
@@ -1376,9 +1562,11 @@ async function prepImage(file, maxDim, q, square){
 }
 async function sendPickedImage(e){
   const f = e.target.files[0]; e.target.value=''; if(!f || !openPeer) return;
+  const peer = openPeer;
   try{
-    const {blob,w,h} = await prepImage(f, 1600, 0.85);
-    sendPayload(openPeer, {t:'img', mime:'image/jpeg', w, h, _upload: await blob.arrayBuffer()}, URL.createObjectURL(blob));
+    const r = await cropImage(f, {mode:'free', title:'crop photo', done:'send'});
+    if(!r) return;
+    sendPayload(peer, {t:'img', mime:'image/jpeg', w:r.w, h:r.h, _upload: await r.blob.arrayBuffer()}, URL.createObjectURL(r.blob));
   }catch{ toast('couldn\'t read that image'); }
 }
 $('#fileIn').onchange = sendPickedImage;
@@ -1581,17 +1769,20 @@ function avatarEl(p, size){
 }
 function renderMeAv(){ const h=$('#meAv'); h.innerHTML=''; h.append(avatarEl(myProfile,'sm')); }
 $('#meAv').onclick = () => $('#openSettings').click();
-async function saveAvatar(url){
+async function saveAvatar(url, full){
   const {error} = await sb.from('profiles').update({avatar:url}).eq('id', me);
   if(error){ toast(/avatar/.test(error.message) ? 'run supabase_avatar.sql in Supabase first' : error.message); return false; }
-  myProfile.avatar = url; renderMeAv(); if(!openPeer) renderList(); return true;
+  myProfile.avatar = url; renderMeAv(); if(!openPeer) renderList();
+  saveFullPic(url ? full : null);
+  return true;
 }
 let afterAvatar = null;
 async function onAvatarFile(e){
   const f = e.target.files[0]; e.target.value=''; if(!f) return;
   try{
-    const {c} = await prepImage(f, 256, 0.8, true);
-    if(await saveAvatar(c.toDataURL('image/jpeg', 0.8)) && afterAvatar) afterAvatar();
+    const r = await cropImage(f, {mode:'avatar', title:'profile picture'});
+    if(!r) return;
+    if(await saveAvatar(r.thumb, r.full) && afterAvatar) afterAvatar();
   }catch{ toast('couldn\'t read that image'); }
 }
 $('#avIn').onchange = onAvatarFile; $('#avCam').onchange = onAvatarFile;
@@ -1868,7 +2059,7 @@ async function showSafety(){
     const ok = el('button','btn doodle','ok'); ok.onclick=close; c.append(ok);
   });
 }
-$('#peerLock').onclick = showSafety; $('#peerAv').onclick = showSafety; $('#peerName').onclick = showSafety;
+$('#peerLock').onclick = showSafety; $('#peerAv').onclick = () => viewAvatar(openPeer); $('#peerName').onclick = showSafety;
 
 let boil = LS.get('dm_boil'); if(boil===null) boil = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let boilTimer=null;
@@ -1884,7 +2075,7 @@ $('#openSettings').onclick = () => sheet((c, close) => {
   const row = el('div','avrow'); const who = el('div',''); who.innerHTML='you are<br><b style="color:var(--blue);font-size:26px"></b>'; who.querySelector('b').textContent=myProfile.username;
   const btns = el('div','avbtns');
   const draw = () => {
-    row.innerHTML=''; row.append(avatarEl(myProfile,'lg'), who);
+    row.innerHTML=''; const big = avatarEl(myProfile,'lg'); big.style.cursor = 'pointer'; big.onclick = () => viewAvatar(me); row.append(big, who);
     btns.innerHTML='';
     const pick = el('button','btn doodle','choose photo'); pick.onclick = () => $('#avIn').click();
     const snap = el('button','btn doodle','take photo');  snap.onclick = () => $('#avCam').click();
@@ -2263,7 +2454,7 @@ function groupSheet(pre){
     const file = el('input'); file.type='file'; file.accept='image/*'; file.hidden = true;
     av.onclick = () => file.click();
     file.onchange = async () => { const f = file.files[0]; if(!f) return;
-      try{ const {c:cv} = await prepImage(f, 256, 0.8, true); avatar = cv.toDataURL('image/jpeg', 0.8); av.textContent=''; av.append(Object.assign(el('img'),{src:avatar})); }catch{ toast('couldn\'t read that image'); } };
+      try{ const cr = await cropImage(f, {mode:'avatar', title:'group picture'}); if(!cr) return; avatar = cr.thumb; av.textContent=''; av.append(Object.assign(el('img'),{src:avatar})); }catch{ toast('couldn\'t read that image'); } };
     const f = el('label','field doodle'); f.style.flex='1'; const nm = el('input'); nm.placeholder='group name'; nm.maxLength = 40; f.append(nm);
     top.append(av, f, file); c.append(top);
     const add = el('label','field doodle'); const ai = el('input'); ai.placeholder='add someone by username'; ai.autocapitalize='off'; add.append(ai);
@@ -2306,7 +2497,7 @@ function groupInfo(){
   const owner = g.owner === me;
   sheet((c, close) => {
     const top = el('div','gtop');
-    const av = avatarEl(profiles['g:'+g.id], 'lg');
+    const av = avatarEl(profiles['g:'+g.id], 'lg'); av.style.cursor = 'pointer'; av.onclick = () => viewAvatar('g:'+g.id);
     top.append(av);
     const nmw = el('div',''); nmw.style.flex='1';
     nmw.append(el('h3','',g.name), el('div','hint', g.members.length+' members'));
@@ -2375,7 +2566,7 @@ function editGroup(g){
     const av = el('button','avatar doodle lg'); if(avatar) av.append(Object.assign(el('img'),{src:avatar})); else { av.textContent = g.name[0]; }
     const file = el('input'); file.type='file'; file.accept='image/*'; file.hidden = true; av.onclick = () => file.click();
     file.onchange = async () => { const f = file.files[0]; if(!f) return;
-      try{ const {c:cv} = await prepImage(f, 256, 0.8, true); avatar = cv.toDataURL('image/jpeg', 0.8); av.innerHTML=''; av.append(Object.assign(el('img'),{src:avatar})); }catch{ toast('couldn\'t read that image'); } };
+      try{ const cr = await cropImage(f, {mode:'avatar', title:'group picture'}); if(!cr) return; avatar = cr.thumb; av.innerHTML=''; av.append(Object.assign(el('img'),{src:avatar})); }catch{ toast('couldn\'t read that image'); } };
     const f = el('label','field doodle'); f.style.flex='1'; const nm = el('input'); nm.value = g.name; nm.maxLength = 40; f.append(nm);
     top.append(av, f, file); c.append(top);
     const sv = el('button','btn blue doodle','save');
@@ -2615,6 +2806,7 @@ document.addEventListener('contextmenu', e => { if(!/^(INPUT|TEXTAREA)$/.test(e.
 if(Native.on){
   const App = Native.plug('App');
   App.addListener('backButton', () => {
+    if(window.__cropCancel){ window.__cropCancel(); return; }
     if(call) return;                    // stay on the call screen
     const viewer = document.querySelector('.viewer');
     if(viewer){ viewer.remove(); return; }
